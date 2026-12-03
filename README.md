@@ -1,6 +1,6 @@
 # WASS — Website AI Slop Scorer
 
-Built by Shridhar Ashok Yadav · v1.1.2 · December 4, 2026 ·
+Built by Shridhar Ashok Yadav · v1.1.3 · December 4, 2026 ·
 [GitHub](https://github.com/shridharyadav88) · [ai-slop-scorer on PyPI](https://pypi.org/project/ai-slop-scorer/) · method and numbers in
 [VALIDATION.md](https://github.com/shridharyadav88/ai-slop-detector/blob/main/VALIDATION.md)
 
@@ -191,20 +191,20 @@ to mash them together. Still $0 and deterministic; reruns are byte-identical.
 
 ## Requirements
 
-- Python 3 (standard library only — no `pip install` anything).
+- Python 3 (standard library only: no `pip install` anything).
 - For `wass_hybrid.py`: the `claude` CLI logged in. The fallback seat uses
   `cursor-agent`. Everything else degrades gracefully without them.
 
 ## Layout
 
-- `wass.py` — deterministic scorer (10 dims, stdlib only).
-- `wass_visual.py` — visual scorer (50 UI patterns, stdlib only).
-- `wass_copy.py` — copy-tells scorer (27 prose patterns, stdlib only).
-- `copy-good.md`, `copy-slop.md` — copy fixtures (0 vs 34).
-- `wass_craft.py` — craft/a11y scorer (11 checks, stdlib only).
-- `craft-good.html`, `craft-slop.html` — craft fixtures (0 vs 75).
-- `wass_site.py` — 4-axis site sampler (rollup, no single score).
-- `good-visual.html`, `slop-visual.html` — visual fixtures (0 vs 100).
-- `wass_hybrid.py` — hybrid scorer (code + one AI extraction seat + fallback ladder).
-- `wass_sample.py` — multi-page sampling with code pre-filter and rollup.
-- `good.md`, `slop.md`, `fix-*.md/.html` — labeled fixtures that double as regression tests.
+- `wass.py`: deterministic scorer (10 dims, stdlib only).
+- `wass_visual.py`: visual scorer (50 UI patterns, stdlib only).
+- `wass_copy.py`: copy-tells scorer (27 prose patterns, stdlib only).
+- `copy-good.md`, `copy-slop.md`: copy fixtures (0 vs 34).
+- `wass_craft.py`: craft/a11y scorer (11 checks, stdlib only).
+- `craft-good.html`, `craft-slop.html`: craft fixtures (0 vs 75).
+- `wass_site.py`: 4-axis site sampler (rollup, no single score).
+- `good-visual.html`, `slop-visual.html`: visual fixtures (0 vs 100).
+- `wass_hybrid.py`: hybrid scorer (code + one AI extraction seat + fallback ladder).
+- `wass_sample.py`: multi-page sampling with code pre-filter and rollup.
+- `good.md`, `slop.md`, `fix-*.md/.html`: labeled fixtures that double as regression tests.
