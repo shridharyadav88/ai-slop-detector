@@ -505,6 +505,8 @@ def slug(inp):
 def main():
     ap = argparse.ArgumentParser(description="CASS v1 copy slop scorer")
     ap.add_argument("input"); ap.add_argument("--out", default=".")
+    ap.add_argument("--max-slop", type=float, default=None,
+                    help="CI gate: exit 2 when the score exceeds N (slop direction: higher = worse)")
     a = ap.parse_args()
     try: res = score_page(a.input)
     except FileNotFoundError:
@@ -544,6 +546,8 @@ def main():
         "- excess_vocab_log_odds not ported (needs corpus fixture). unicode_artifacts retired upstream (skipped)."]
     with open(os.path.join(a.out, slug(a.input) + "-copy.md"), "w") as f: f.write("\n".join(L) + "\n")
     print(json.dumps({"cass": res["cass"], "tier": res["tier"], "json": jp}))
+    if a.max_slop is not None and (res.get("cass") or 0) > a.max_slop: return 2
+    return 0
 
 if __name__ == "__main__":
-    main()
+    import sys; sys.exit(main())

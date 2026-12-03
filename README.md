@@ -18,6 +18,23 @@ Each run writes a JSON file (for tooling) and a Markdown report (for humans) wit
 worst-first **"Fix first"** list — every flagged dimension names its cost in points,
 a concrete fix, and the exact evidence behind the score.
 
+## Install (pip)
+
+```bash
+pip install ai-slop-scorer
+wass good.md --out report/   # entry points: wass wass-visual wass-copy wass-craft wass-site wass-hybrid wass-sample
+```
+
+Stdlib only — installing adds no dependencies. `python3 wass.py` from a clone works identically.
+
+## CI gate
+
+Every scorer takes `--max-slop N` (slop direction: higher = worse). Breach exits 2, pass exits 0:
+
+```bash
+wass https://example.com/post --out report/ --max-slop 50 && echo SHIP IT
+```
+
 ## Try it in 30 seconds
 
 ```bash

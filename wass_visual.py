@@ -1012,6 +1012,8 @@ def slug(inp):
 def main():
     ap = argparse.ArgumentParser(description="VASS v1 visual slop scorer")
     ap.add_argument("input"); ap.add_argument("--out", default=".")
+    ap.add_argument("--max-slop", type=float, default=None,
+                    help="CI gate: exit 2 when the score exceeds N (slop direction: higher = worse)")
     a = ap.parse_args()
     try:
         res = score_page(a.input)
@@ -1053,7 +1055,9 @@ def main():
         "- Fetch guards: http(s)/file URLs only, max 5 sheets, 200KB each, 15s timeout."]
     mp = os.path.join(a.out, slug(a.input) + "-visual.md")
     with open(mp, "w") as f: f.write("\n".join(L) + "\n")
-    print(json.dumps({"vass": res["vass"], "tier": res["tier"], "json": jp, "md": mp}))
+    print(json.dumps({"vass": res['vass'], "tier": res['tier'], "json": jp, "md": mp}))
+    if a.max_slop is not None and (res.get("vass") or 0) > a.max_slop: return 2
+    return 0
 
 if __name__ == "__main__":
-    main()
+    import sys; sys.exit(main())

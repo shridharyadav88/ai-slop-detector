@@ -283,6 +283,8 @@ def slug(inp):
 def main():
     ap = argparse.ArgumentParser(description="CRFT v1 craft/a11y scorer")
     ap.add_argument("input"); ap.add_argument("--out", default=".")
+    ap.add_argument("--max-slop", type=float, default=None,
+                    help="CI gate: exit 2 when craft points exceed N (higher = worse)")
     a = ap.parse_args()
     try: res = score_page(a.input)
     except FileNotFoundError:
@@ -318,6 +320,8 @@ def main():
         "- Tiers count scored triggers (OURS): 0 Clean / 1-2 Needs work / 3+ Failing."]
     with open(os.path.join(a.out, slug(a.input) + "-craft.md"), "w") as f: f.write("\n".join(L) + "\n")
     print(json.dumps({"craft": res["craft"], "tier": res["tier"], "json": jp}))
+    if a.max_slop is not None and (res.get("craft") or 0) > a.max_slop: return 2
+    return 0
 
 if __name__ == "__main__":
-    main()
+    import sys; sys.exit(main())

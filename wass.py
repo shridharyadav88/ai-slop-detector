@@ -269,6 +269,8 @@ def main():
     ap = argparse.ArgumentParser(description="WASS v1 deterministic single-page slop scorer")
     ap.add_argument("input", help="local file or http(s) URL")
     ap.add_argument("--out", default=".", help="output dir")
+    ap.add_argument("--max-slop", type=float, default=None,
+                    help="CI gate: exit 2 when the score exceeds N (slop direction: higher = worse)")
     a = ap.parse_args()
     raw, is_html = load(a.input)
     slug = slugify(a.input)
@@ -297,6 +299,8 @@ def main():
     L.append(f"\n_WASS = sum(Wi*Ri/5). Method: offline deterministic, no LLM calls._")
     with open(mp, "w") as f: f.write("\n".join(L) + "\n")
     print(json.dumps({"wass": total, "band": band(total), "json": jp, "md": mp}))
+    if a.max_slop is not None and total > a.max_slop: return 2
+    return 0
 
 
 if __name__ == "__main__":
