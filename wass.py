@@ -103,13 +103,20 @@ def band(s):
     return BANDS[-1][1]
 
 
-def score(d):
-    t, w = d["text"], toks(d["text"])
-    n = max(1, len(w))
-    sents = [s for s in re.split(r"[.!?]+", t) if s.strip()]
-    low = t.lower()
-    ev = {}
+def _ctx(d):
+    t = d["text"]
+    w = toks(t)
+    return {"d": d, "t": t, "w": w, "n": max(1, len(w)),
+            "sents": [s for s in re.split(r"[.!?]+", t) if s.strip()],
+            "low": t.lower()}
 
+
+def _u(c):
+    return c["t"], c["w"], c["n"], c["sents"], c["low"], c["d"]
+
+
+def _d_originality(c):
+    t, w, n, sents, low, d = _u(c)
     # 1 originality: unique-trigram ratio (single-page proxy; cross-doc needs corpus)
     counts = {}
     for i in range(max(0, len(w) - 2)):
@@ -117,15 +124,21 @@ def score(d):
     dup_tri = sum(1 for c in counts.values() if c > 1)
     uniq = 1 - dup_tri / max(1, len(counts))
     r1 = 0 if uniq >= .97 else 1 if uniq >= .93 else 2 if uniq >= .88 else 3 if uniq >= .80 else 4 if uniq >= .70 else 5
-    ev["originality"] = [f"INTRA-PAGE PROXY — unique trigram share {uniq:.2f} over {len(counts)} trigrams (no corpus)"]
+    return r1, [f"INTRA-PAGE PROXY — unique trigram share {uniq:.2f} over {len(counts)} trigrams (no corpus)"]
 
+
+def _d_density(c):
+    t, w, n, sents, low, d = _u(c)
     # 2 density: filler hits per 100w + avg sentence length bloat
     fh = sum(low.count(f) for f in FILLER)
     f100 = fh * 100 / n
     avglen = n / max(1, len(sents))
     r2 = min(5, (2 if f100 >= 1 else 1 if f100 >= .4 else 0) + (2 if avglen > 32 else 1 if avglen > 24 else 0) + (1 if n > 1200 and len(set(w)) / n < .35 else 0))
-    ev["density"] = [f"{fh} filler-phrase hits ({f100:.2f}/100w)", f"avg sentence {avglen:.1f} words over {len(sents)} sents"]
+    return r2, [f"{fh} filler-phrase hits ({f100:.2f}/100w)", f"avg sentence {avglen:.1f} words over {len(sents)} sents"]
 
+
+def _d_accuracy(c):
+    t, w, n, sents, low, d = _u(c)
     # 3 accuracy (OFFLINE proxy): precise claims w/o sources = risk, not verdict
     nums = len(re.findall(r"\d+(?:\.\d+)?\s*(?:%|percent|x\b|million|billion|ms|s\b)", low))
     dates = len(re.findall(r"\b(?:19|20)\d{2}\b", t))
@@ -134,22 +147,33 @@ def score(d):
     cites = len(d["links"]) + len(re.findall(r"doi:|arxiv|et al\.|\(\d{4}\)|\[\d+\]", low))
     risk = claims / max(1, cites + 1)
     r3 = 0 if claims == 0 else 1 if risk <= 1 else 2 if risk <= 2 else 3 if risk <= 4 else 4 if risk <= 7 else 5
-    ev["accuracy"] = [f"OFFLINE PROXY — {claims} precise claims (nums/dates/superlatives) vs {cites} citation signals",
-                      "no live verification performed (grill-locked offline)"]
+    return r3, [f"OFFLINE PROXY — {claims} precise claims (nums/dates/superlatives) vs {cites} citation signals",
+                "no live verification performed (grill-locked offline)"]
 
+
+def _d_expertise(c):
+    t, w, n, sents, low, d = _u(c)
     # 4 expertise: concrete experience markers per 100w
     eh = sum(low.count(e) for e in EXP) + len(re.findall(r"\d+(?:\.\d+)?\s*(?:ms|µs|gb|mb|rpm|mpg|kg|cm|mm|khz|hz|v\b|a\b|psi|hz)", low))
     e100 = eh * 100 / n
     r4 = 0 if e100 >= 2 else 1 if e100 >= 1 else 2 if e100 >= .5 else 3 if e100 >= .2 else 4 if eh > 0 else 5
-    ev["expertise"] = [f"{eh} experience/concrete markers ({e100:.2f}/100w)"]
+    return r4, [f"{eh} experience/concrete markers ({e100:.2f}/100w)"]
 
+
+def _d_research(c):
+    t, w, n, sents, low, d = _u(c)
     # 5 research: links + primary sources
     prim = sum(1 for u in d["links"] if any(p in u.lower() for p in PRIMARY_DOM))
     nl = len(d["links"])
+    claims = len(re.findall(r"\d+(?:\.\d+)?\s*(?:%|percent|x\b|million|billion|ms|s\b)", low)) + len(re.findall(r"\b(?:19|20)\d{2}\b", t)) + len(re.findall(r"\b(best|fastest|most|guaranteed|always|never|proven)\b", low))
+    cites = nl + len(re.findall(r"doi:|arxiv|et al\.|\(\d{4}\)|\[\d+\]", low))
     r5 = 0 if prim >= 2 else 1 if prim == 1 or nl >= 5 else 2 if nl >= 3 else 3 if nl >= 1 else 4
     if claims >= 8 and cites <= 1: r5 = 5
-    ev["research"] = [f"{nl} outbound links, {prim} primary-source domains"]
+    return r5, [f"{nl} outbound links, {prim} primary-source domains"]
 
+
+def _d_repetitiveness(c):
+    t, w, n, sents, low, d = _u(c)
     # 6 repetitiveness: dup shingles + top-word share + repeated heading words
     sh5 = {}
     for i in range(max(0, len(w) - 4)):
@@ -162,8 +186,11 @@ def score(d):
     hw = " ".join(d["heads"]).lower().split()
     hrep = len(hw) - len(set(hw))
     r6 = min(5, (2 if rep >= .02 else 1 if rep >= .008 else 0) + (2 if top >= .04 else 1 if top >= .025 else 0) + (1 if hrep >= 3 else 0))
-    ev["repetitiveness"] = [f"dup 5-gram share {rep:.3f}", f"top content word share {top:.3f}", f"{hrep} repeated heading words"]
+    return r6, [f"dup 5-gram share {rep:.3f}", f"top content word share {top:.3f}", f"{hrep} repeated heading words"]
 
+
+def _d_generic_ai(c):
+    t, w, n, sents, low, d = _u(c)
     # 7 generic AI patterns
     gh = sum(low.count(f) for f in FILLER)
     em = t.count("—") + t.count("–")
@@ -172,16 +199,22 @@ def score(d):
     g100 = (gh + fm) * 100 / n
     em100 = em * 100 / n
     r7 = min(5, (2 if g100 >= 1.5 else 1 if g100 >= .5 else 0) + (1 if fm >= 2 else 0) + (1 if em100 >= .8 else 0) + concl)
-    ev["generic_ai"] = [f"{gh} generic-phrase hits ({g100:.2f}/100w)", f"{em} em/en dashes ({em100:.2f}/100w)", f"bold spans {d['bolds']}"]
+    return r7, [f"{gh} generic-phrase hits ({g100:.2f}/100w)", f"{em} em/en dashes ({em100:.2f}/100w)", f"bold spans {d['bolds']}"]
 
+
+def _d_seo(c):
+    t, w, n, sents, low, d = _u(c)
     # 8 SEO intent
     aff = sum(1 for u in d["links"] if any(k in u.lower() for k in ("utm_", "affiliate", "amzn", "amazon.", "a8.net", "clickbank", "shareasale")))
     click = len(re.findall(r"\b(?:shocking|unbelievable|you won'?t believe|#1|top \d+|best .* deal|miracle|secret)\b", low))
     loc = len(re.findall(r"best .{1,40} in [A-Z][a-z]+", t))
     r8 = min(5, (2 if aff >= 3 else 1 if aff >= 1 else 0) + (2 if click >= 2 else 1 if click == 1 else 0) + (1 if loc >= 2 else 0))
-    ev["seo"] = [f"{aff} affiliate-tagged links", f"{click} clickbait markers, {loc} location-template hits"]
+    return r8, [f"{aff} affiliate-tagged links", f"{click} clickbait markers, {loc} location-template hits"]
 
-    # authorship
+
+def _d_authorship(c):
+    t, w, n, sents, low, d = _u(c)
+    # 9 authorship
     NONAME = {"the", "a", "an", "this", "that", "these", "those", "my", "your",
               "all", "no", "any", "each", "one", "two", "god", "far", "faraway"}
     m_by = re.search(r"\b[Bb]y ([A-Z][a-z]+) ([A-Z][a-z]+)\b", t)
@@ -198,22 +231,37 @@ def score(d):
     bio = 1 if re.search(r"about the author|author bio|credentials|ph\.?d\b|years of experience", low) else 0
     miss = 3 - by - dt - bio
     r9 = 0 if miss == 0 else 2 if miss == 1 else 3 if miss == 2 else 5
-    ev["authorship"] = [f"byline {'yes' if by else 'no'}{'' if not hint else ' (identity hint %s, unverified)' % hint}, date {'yes' if dt else 'no'}, bio/credentials {'yes' if bio else 'no'}"]
+    return r9, [f"byline {'yes' if by else 'no'}{'' if not hint else ' (identity hint %s, unverified)' % hint}, date {'yes' if dt else 'no'}, bio/credentials {'yes' if bio else 'no'}"]
 
+
+def _d_editorial(c):
+    t, w, n, sents, low, d = _u(c)
     # 10 editorial
     dbl = len(re.findall(r"\b(\w+)\s+\1\b", low))
     ph = len(re.findall(r"lorem|todo|tbd|\[insert|placeholder|coming soon", low))
     hj = 1 if re.search(r"h1.*h3|h2.*h4", " ".join(d["heads"])) else 0
     brk = len(re.findall(r'\]\(\)|\[.*?\]\(\)|href=""', d["raw"]))
     r10 = min(5, (2 if ph else 0) + (1 if dbl >= 3 else 0) + (1 if d["noalt"] else 0) + (1 if brk else 0) + hj)
-    ev["editorial"] = [f"{dbl} doubled words, {ph} placeholders, images {d['imgs']} ({d['noalt']} w/o alt)"]
+    e = [f"{dbl} doubled words, {ph} placeholders, images {d['imgs']} ({d['noalt']} w/o alt)"]
     if not t or n < 30:
         r10 = 5
-        ev["editorial"].append("near-empty input")
+        e.append("near-empty input")
+    return r10, e
 
-    R = {"originality": r1, "density": r2, "accuracy": r3, "expertise": r4,
-         "research": r5, "repetitiveness": r6, "generic_ai": r7, "seo": r8,
-         "authorship": r9, "editorial": r10}
+
+DIM_SCORERS = (("originality", _d_originality), ("density", _d_density),
+               ("accuracy", _d_accuracy), ("expertise", _d_expertise),
+               ("research", _d_research), ("repetitiveness", _d_repetitiveness),
+               ("generic_ai", _d_generic_ai), ("seo", _d_seo),
+               ("authorship", _d_authorship), ("editorial", _d_editorial))
+
+
+def score(d):
+    c = _ctx(d)
+    R, ev = {}, {}
+    for name, fn in DIM_SCORERS:
+        r, e = fn(c)
+        R[name], ev[name] = r, e
     return R, ev
 
 
@@ -239,8 +287,7 @@ def main():
     with open(jp, "w") as f: json.dump(res, f, indent=2)
     L = [f"# WASS report: {a.input}", f"\n**Score {total}/100 — {band(total)}**\n",
          "| # | Dimension | Wt | 0-5 | Pts |", "|---|---|---|---|---|"]
-    order = ["originality", "accuracy", "density", "expertise", "research", "repetitiveness",
-             "generic_ai", "seo", "authorship", "editorial"]
+    order = list(WEIGHTS)
     for i, k in enumerate(order, 1):
         L.append(f"| {i} | {k} | {WEIGHTS[k]} | {R[k]} | {wpts[k]} |")
     L.append("\n## Evidence")

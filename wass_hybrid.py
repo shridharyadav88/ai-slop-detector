@@ -11,11 +11,13 @@ import wass
 AI_DIMS = ["accuracy", "expertise", "research", "authorship"]
 CODE_DIMS = [k for k in wass.WEIGHTS if k not in AI_DIMS]
 CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".wass-cache")
+DEFAULT_MODEL = "haiku"
 TEXT_CAP, LINK_CAP = 8000, 60
 MIN_WORDS = 30
 PROMPT = """Extract checkable facts from ONE web page. Score nothing. Return ONLY JSON.
 Rules: quote the page EXACTLY (character-for-character substrings) — never invent quotes, numbers, names, or links. No browsing happened: where you cannot verify something, say so in the note field, do not guess.
 {"accuracy":{"precise_claims":[{"quote":"exact page substring carrying a specific number, date, study, statistic, or superlative","kind":"number|date|study|statistic|superlative|quotation","verdict":"plausible|dubious|fabricated-looking","note":"why, in a few words"}],"contradictions":[{"quote_a":"...","quote_b":"...","note":"..."}]},"expertise":{"markers":[{"quote":"exact page substring showing first-hand experience","kind":"measurement|failure|tradeoff|process|deployment|credential"}]},"research":{"assessments":[{"url":"exact URL copied from LINKS below","real":true,"relevant":true,"supports_claims":true,"note":"..."}]},"authorship":{"name":"exact author name from the page, or null","bio_present":true,"date_present":true,"credential":"exact credential text from the page, or null"}}
+For research assessments: supports_claims may be null when support genuinely cannot be told offline — do not guess; null counts as half-support in scoring.
 PAGE META:
 %s
 PAGE TEXT:
@@ -139,9 +141,12 @@ def validate(v):
             raise SeatFail("assessment %d not a dict" % i)
         if not isinstance(a.get("url"), str) or not a["url"].strip():
             raise SeatFail("assessment %d bad url" % i)
-        for f in ("real", "relevant", "supports_claims"):
+        for f in ("real", "relevant"):
             if not isinstance(a.get(f), bool):
                 raise SeatFail("assessment %d bad %s (must be true/false)" % (i, f))
+        sup = a.get("supports_claims")
+        if not (sup is True or sup is False or sup is None):
+            raise SeatFail("assessment %d bad supports_claims (must be true/false/null)" % i)
         clean_assess.append({"url": a["url"].strip()[:300], "real": a["real"],
                              "relevant": a["relevant"], "supports_claims": a["supports_claims"],
                              "note": _clip(str(a.get("note", "")))})
@@ -166,11 +171,11 @@ def _grounded(q, normtext):
     return bool(nq) and nq in normtext
 
 
-def score_extraction(X, model, text="", links=()):
+def score_extraction(X, model, text="", links=(), extra=""):
     """Deterministic 0-5 ratings from a validated extraction. Every threshold lives here, in code.
     Quotes/URLs not found in the page are dropped and counted (fabrication firewall).
-    Returns {dim: (rating, [evidence strings])}."""
-    normtext = "".join(ch for ch in text.lower() if ch.isalnum() or ch == " ")
+    Grounding corpus = page text + extra (title/headings/meta author), so real bylines survive."""
+    normtext = "".join(ch for ch in (text + " " + extra).lower() if ch.isalnum() or ch == " ")
     linkset = set(links)
     tag = "knowledge-cutoff, no live verification (seat %s extracts, code scores)" % model
     E = {}
@@ -236,25 +241,33 @@ def score_extraction(X, model, text="", links=()):
                 else "no links on page — no evidence base")
         E["research"] = (4, [stmt, tag])
     else:
-        sup = sum(1 for x in a if x["supports_claims"])
+        sup = sum(1 for x in a if x["supports_claims"] is True)
+        unk = sum(1 for x in a if x["supports_claims"] is None)
         fake = sum(1 for x in a if not x["real"])
-        r = min(5, round((1 - sup / len(a)) * 4) + min(fake, 2))
-        lines = ["%d/%d assessed links support claims; %d look unreal" % (sup, len(a), fake)]
+        r = min(5, round((1 - (sup + 0.5 * unk) / len(a)) * 4) + min(fake, 2))
+        lines = ["%d/%d assessed links support claims (%d unknown); %d look unreal" % (sup, len(a), unk, fake)]
         if dropped_u:
             lines.append("%d assessments dropped (URL not on page)" % dropped_u)
         for x in a:
-            if not x["supports_claims"] or not x["real"]:
-                lines.append("[%s] %s — %s" % (
-                    "unreal" if not x["real"] else "unsupporting", x["url"][:100], x["note"][:120]))
+            if not x["real"] or x["supports_claims"] is not True:
+                lbl = "unreal" if not x["real"] else ("unknown" if x["supports_claims"] is None else "unsupporting")
+                lines.append("[%s] %s — %s" % (lbl, x["url"][:100], x["note"][:120]))
         lines.append(tag)
         E["research"] = (r, lines)
     au = X["authorship"]
-    r = max(0, 5 - (2 if au["name"] else 0) - (1 if au["bio_present"] else 0)
-            - (1 if au["date_present"] else 0) - (1 if au["credential"] else 0))
+    cred, cred_note = au["credential"], ""
+    if cred and not _grounded(cred, normtext):
+        cred, cred_note = None, " (credential not found in page text — dropped)"
+    name = au["name"]
+    name_note = ""
+    if name and not _grounded(name, normtext):
+        name_note = " (name not found in page text — treated as unverified)"
+    r = max(0, 5 - (2 if name else 0) - (1 if au["bio_present"] else 0)
+            - (1 if au["date_present"] else 0) - (1 if cred else 0))
     desc = "name %s, bio %s, date %s, credential %s" % (
-        "'%s'" % au["name"][:60] if au["name"] else "none",
+        "'%s'%s" % (name[:60], name_note) if name else "none",
         "yes" if au["bio_present"] else "no", "yes" if au["date_present"] else "no",
-        "'%s'" % au["credential"][:60] if au["credential"] else "none")
+        "'%s'%s" % (cred[:60], cred_note) if cred else "none")
     E["authorship"] = (r, [desc, tag])
     return E
 
@@ -323,25 +336,29 @@ class WassInputError(Exception):
     pass
 
 
-def score_page(inp, model, use_cache, fallback_model="gemini-4-neon-medium"):
-    """Score one page. Returns (res_dict, report_lines, slug). Raises WassInputError."""
-    if re.match(r"https?://", inp):
-        url = inp
-        try:
-            raw, is_html = wass.load(inp)
-        except Exception as e:
-            raise WassInputError("fetch failed for %s (%s)" % (inp, str(e)[:120]))
+def score_page(inp, model, use_cache, fallback_model="gemini-4-neon-medium", _pre=None):
+    """Score one page. Returns (res_dict, report_lines, slug). Raises WassInputError.
+    _pre=(d, url, slug) skips loading+parsing (the sampler already parsed)."""
+    if _pre is None:
+        if re.match(r"https?://", inp):
+            url = inp
+            try:
+                raw, is_html = wass.load(inp)
+            except Exception as e:
+                raise WassInputError("fetch failed for %s (%s)" % (inp, str(e)[:120]))
+        else:
+            url = ""
+            if not os.path.isfile(inp):
+                raise WassInputError("not a readable file: " + inp)
+            try:
+                raw, is_html = wass.load(inp)
+            except OSError as e:
+                raise WassInputError("cannot read %s (%s)" % (inp, str(e)[:120]))
+        slug = wass.slugify(inp)
+        d = wass.parse(raw, is_html, slug)
+        d["host"] = wass.host_of(inp)
     else:
-        url = ""
-        if not os.path.isfile(inp):
-            raise WassInputError("not a readable file: " + inp)
-        try:
-            raw, is_html = wass.load(inp)
-        except OSError as e:
-            raise WassInputError("cannot read %s (%s)" % (inp, str(e)[:120]))
-    slug = wass.slugify(inp)
-    d = wass.parse(raw, is_html, slug)
-    d["host"] = wass.host_of(inp)
+        d, url, slug = _pre
     words = len(wass.toks(d["text"]))
     R, ev = wass.score(d)
     meta = {"title": d["title"], "headings": d["heads"], "author": d["author"], "url": url}
@@ -354,7 +371,8 @@ def score_page(inp, model, use_cache, fallback_model="gemini-4-neon-medium"):
                       use_cache=use_cache)
             seat_info = {"model": J.get("_model", model), "cached": J["_cached"],
                            "tokens": J.get("_seat"), "fallback_from": J.get("_fallback_from")}
-            E = score_extraction(J, J.get("_model", model), d["text"], d["links"])
+            E = score_extraction(J, J.get("_model", model), d["text"], d["links"],
+                                 " ".join([d["title"]] + d["heads"] + [d["author"]]))
             for k in AI_DIMS:
                 R[k], ev[k] = E[k]
         except SeatFail as e:
@@ -414,7 +432,7 @@ def main():
     ap = argparse.ArgumentParser(description="WASS hybrid: code counts, one AI seat judges (offline, cached)")
     ap.add_argument("input", help="local file or http(s) URL of the page to score")
     ap.add_argument("--out", default=".", help="output dir for .hybrid.json + .hybrid.md")
-    ap.add_argument("--model", default="sonnet", help="primary judge seat model on claude CLI (default: sonnet)")
+    ap.add_argument("--model", default=DEFAULT_MODEL, help="primary judge seat model on claude CLI (default: haiku; shootout-verified at parity with sonnet for a fraction of the cost)")
     ap.add_argument("--fallback-model", default="gemini-4-neon-medium", help="fallback LLM seat via cursor-agent when primary fails; empty string disables")
     ap.add_argument("--no-cache", action="store_true", help="fresh seat call; skips cache read AND write")
     a = ap.parse_args()
