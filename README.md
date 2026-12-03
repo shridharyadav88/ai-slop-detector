@@ -106,7 +106,20 @@ Check IDs and weights are verbatim from the calibrated `slop-detect` craft table
 missing viewport, disabled zoom, dead CTAs, generic labels, stripped focus rings, grey-on-color
 text, hidden content, wide body tracking. Checks needing a renderer or interaction
 (mobile reflow, form probing) report unknown and never score. Fixtures: `craft-good.html`
-scores **0 — Clean**, `craft-slop.html` scores **75 — Failing**.
+scores **0 — Clean**, `craft-slop.html` scores **75 — Failing**, `craft-empty.html` is
+declined as `not_scored` (thin page).
+
+## Site sampler: all four axes at once
+
+`wass_site.py` scores N pages on WASS + VASS + CASS + CRFT and rolls up per-axis
+mean/median/max, with a flags column (low-confidence, skipped stylesheets, failure reasons):
+
+```bash
+python3 wass_site.py page1.html page2.md https://example.com/post --out report/
+```
+
+Deliberately no single-number site score — the axes measure different things, and the
+report says so. Same $0, stdlib-only, deterministic guarantees; reruns are byte-identical.
 
 ## Cost & reliability
 
@@ -148,6 +161,7 @@ scores **0 — Clean**, `craft-slop.html` scores **75 — Failing**.
 - `copy-good.md`, `copy-slop.md` — copy fixtures (0 vs 34).
 - `wass_craft.py` — craft/a11y scorer (11 checks, stdlib only).
 - `craft-good.html`, `craft-slop.html` — craft fixtures (0 vs 75).
+- `wass_site.py` — 4-axis site sampler (rollup, no single score).
 - `good-visual.html`, `slop-visual.html` — visual fixtures (0 vs 100).
 - `wass_hybrid.py` — hybrid scorer (code + one AI extraction seat + fallback ladder).
 - `wass_sample.py` — multi-page sampling with code pre-filter and rollup.
