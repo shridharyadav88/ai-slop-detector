@@ -27,6 +27,19 @@ wass good.md --out report/   # entry points: wass wass-visual wass-copy wass-cra
 
 Stdlib only — installing adds no dependencies. `python3 wass.py` from a clone works identically.
 
+## Publishing (maintainers)
+
+Releases publish to PyPI via Trusted Publishing (OIDC — no tokens anywhere):
+
+1. One-time, on pypi.org (needs your login): account Settings → Publishing → Add a new
+   **pending publisher**: owner `shridharyadav88`, repo `ai-slop-detector`,
+   workflow `publish.yml`, environment `pypi`. The `ai-slop-scorer` name registers itself
+   on first publish (verified free).
+2. One-time, on GitHub: repo Settings → Environments → new environment `pypi`
+   (protection rules optional but recommended).
+3. Release: `git tag v1.1.0 && git push origin v1.1.0` — the workflow builds and publishes.
+   Keep `version` in `pyproject.toml` and the tag in sync.
+
 ## CI gate
 
 Every scorer takes `--max-slop N` (slop direction: higher = worse). Breach exits 2, pass exits 0:
