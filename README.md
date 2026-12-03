@@ -62,6 +62,22 @@ facts with exact page quotes* — and then **code** turns those facts into 0–5
 ratings with fixed, published rules. The AI never scores anything directly, and
 any quote it invents that isn't in the page is dropped automatically.
 
+## Visual slop axis: VASS
+
+Content is only half the slop. `wass_visual.py` scores the page's **design** 0–100
+against 50 checkable UI patterns (tiers: Clean 0–9 / Mild 10–27 / Heavy 28+):
+
+```bash
+python3 wass_visual.py https://example.com/some-article --out report/
+```
+
+Same guarantees as the content scorer: stdlib only, $0, no rendering, no screenshots —
+pure static HTML+CSS analysis with a mini cascade engine. Pattern weights are borrowed
+verbatim from the calibrated `slop-detect` table (MIT), plus 6 added checks of our own
+(marked `[OURS]`); review-status items report at 0 points. Included fixtures:
+`good-visual.html` scores **0 — Clean**, `slop-visual.html` scores **100 — Heavy**.
+Your own site scores both: WASS for words, VASS for pixels.
+
 ## Cost & reliability
 
 - `wass.py`: **$0 always.** Standard library only, no network except fetching the page you point it at.
@@ -97,6 +113,8 @@ any quote it invents that isn't in the page is dropped automatically.
 ## Layout
 
 - `wass.py` — deterministic scorer (10 dims, stdlib only).
+- `wass_visual.py` — visual scorer (50 UI patterns, stdlib only).
+- `good-visual.html`, `slop-visual.html` — visual fixtures (0 vs 100).
 - `wass_hybrid.py` — hybrid scorer (code + one AI extraction seat + fallback ladder).
 - `wass_sample.py` — multi-page sampling with code pre-filter and rollup.
 - `good.md`, `slop.md`, `fix-*.md/.html` — labeled fixtures that double as regression tests.
