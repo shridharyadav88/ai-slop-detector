@@ -1,0 +1,35 @@
+# WASS hybrid — single-page AI-slop scorer
+Prereq: `claude` CLI on PATH (Claude Pro login). No API key, no pip deps.
+Run: `python3 wass_hybrid.py <file-or-URL> [--out DIR] [--model sonnet] [--no-cache]`
+Reads: local file or one page fetch (never verification searches — offline lock holds).
+Writes: `<slug>.hybrid.json` + `.hybrid.md` in --out. Reruns hit sha-cache (.wass-cache/), $0.
+Bands (higher = worse): 0-15 High quality / 16-30 Generally good / 31-50 Mixed / 51-70 High AI slop / 71-100 Severe.
+Split: code counts what is countable (repetition, filler, links, dashes, placeholders); one AI seat judges what needs understanding (claim plausibility, real-vs-imitated experience, citation support, credential credibility).
+Honesty labels: originality = INTRA-PAGE PROXY (no corpus); accuracy = knowledge-cutoff, no live verification.
+Math in code: WASS = sum(Wi*Ri/5). Seat failure -> fallback LLM seat, then labeled code ratings (scored:code_fallback); <30-word input -> not_scored. Never a silent zero.
+
+## Why this seat (one-line counterexample per dim)
+- originality/code: intra-page repeat detection is exact trigram overlap; an AI asked about originality reasons about meaning and misses copies.
+- density/code: filler-rate per 100 words is arithmetic; an AI "feels" density and drifts.
+- repetitiveness/code: shingle overlap is exact; an AI summarizes and undercounts.
+- generic_ai/code: phrase/dash rates are regex; an AI normalizes style and excuses it.
+- seo/code: affiliate params and clickbait lexicon are patterns; an AI debates intent instead of counting.
+- editorial/code: placeholders, doubles, alt text are checkable; an AI proofreads past them.
+- accuracy/AI: code counts claims but cannot judge plausibility; needs knowledge of the world.
+- expertise/AI: markers are gameable keywords; telling real process detail from imitation needs understanding.
+- research/AI: code counts links; only reading tells whether a source supports the claim.
+- authorship/AI: presence is regex; credibility needs background knowledge.
+
+## Measured cost
+Fresh page: 1 seat call, ~800-1500 output tokens, ~$0.08 pool-acct (see seat.tokens + seat.cost_usd in JSON). Reruns: sha-cache hit, $0.
+Seat input budget: first 8000 chars, 60 links, 12 headings (prompt sha in JSON).
+Failure policy: primary claude seat -> fallback LLM seat via cursor-agent (default gemini-4-neon-medium, --fallback-model; empty string disables) -> labeled code ratings, status scored:code_fallback. Never a silent zero.
+Prereq detail: `claude` CLI logged in (Claude Pro). No browser, no verification searches — offline lock holds.
+
+## Extend (named seams)
+- Dimension registry: WEIGHTS in wass.py; AI_DIMS/CODE_DIMS + FIX + PROMPT in wass_hybrid.py; add a dim by adding one weight, one seat line or scorer, one fix line.
+- Entry seam: score_page(input, model, use_cache) returns (res, report_lines, slug) — sampling loops call it per page, no CLI needed.
+- Shared helpers: wass.slugify / wass.host_of / wass.score / wass.band.
+
+## Repeatability note
+Fresh seat calls can vary between runs (model judgment, not deterministic). Only cache hits are verdict-identical — rerun to confirm, or pin --model and keep the cache.
