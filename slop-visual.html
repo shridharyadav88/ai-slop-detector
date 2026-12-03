@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>SlopCo — AI-powered everything</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+body { font-family: Inter, sans-serif; background: #faf6ef; color: #999; margin: 0 }
+h1 { font-family: Inter, sans-serif; font-size: 76px; text-align: center; letter-spacing: -0.06em; }
+.grad { background: linear-gradient(90deg,#7c3aed,#2563eb); -webkit-background-clip: text; background-clip: text; color: transparent }
+.cta { background: #9333ea; color: white; border-radius: 999px; padding: 12px 28px }
+.nav { backdrop-filter: blur(12px); background: rgba(255,255,255,.6); border-radius: 999px }
+.blob1 { background: radial-gradient(circle,#a78bfa,transparent); filter: blur(60px) }
+.blob2 { background: conic-gradient(#7c3aed,#2563eb,#7c3aed); filter: blur(60px) }
+.glow { box-shadow: 0 0 32px #7c3aed }
+.stripe { border-top: 4px solid #7c3aed }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; }
+@keyframes marquee { from { transform: translateX(0) } to { transform: translateX(-50%) } }
+@keyframes ping { 0% { transform: scale(1) } 100% { transform: scale(2) } }
+.card { border-radius: 16px; box-shadow: 0 4px 12px rgba(0,0,0,.08); transition: transform .2s, box-shadow .2s }
+.card:hover { transform: translateY(-4px) }
+:root { --mouse-x: 50%; --mouse-y: 50% }
+.spot { background: radial-gradient(circle at var(--mouse-x) var(--mouse-y),#7c3aed33,transparent) }
+</style></head>
+<body>
+<nav class="nav"><span class="badge" style="border-radius:999px">✨ New: AI-powered v2</span></nav>
+<section><div class="blob1"></div><div class="blob2"></div><h1>Welcome to SlopCo the <span class="grad">future of work</span> supercharged for modern teams everywhere</h1>
+<p><a class="cta" href="#">Get started</a> <a href="#">Learn more</a></p></section>
+<section><p>Trusted by Acme Globex Initech Umbrella Hooli</p></section>
+<section><div class="grid2">
+<div class="card stripe"><svg></svg><h3>Feature one</h3><p>Seamless synergy that will unlock your workflow and supercharge output today.</p></div>
+<div class="card stripe"><svg></svg><h3>Feature two</h3><p>Revolutionary cutting-edge platform for modern teams everywhere.</p></div>
+<div class="card stripe"><svg></svg><h3>Feature three</h3><p>Game-changer solution. Furthermore, it elevates every landscape.</p></div>
+</div></section>
+<section><h2>How it works</h2><div class="steps"><div>Step 1: Create your account in seconds with an email address</div><div>Step 2: Connect your tools and import everything</div><div>Step 3: Launch and scale to the moon</div></div></section>
+<section><p>Loved by thousands. <span class="avatar" style="border-radius:50%;background:linear-gradient(135deg,#7c3aed,#2563eb)">JK</span> <span class="avatar" style="border-radius:50%;background:linear-gradient(135deg,#2563eb,#7c3aed)">AM</span></p></section>
+<section><div><div class="plan card"><h3>Starter</h3></div><div class="plan card"><h3>Most Popular</h3></div><div class="plan card"><h3>Enterprise</h3></div></div></section>
+<section><h2>Frequently asked questions</h2><details><summary>What is it?</summary><p>Everything.</p></details><details><summary>Why?</summary><p>Because.</p></details><details><summary>How?</summary><p>With AI.</p></details></section>
+<section><div class="stats"><span>10k+ users</span><span>99.9% uptime</span><span>$2M+ raised</span></div></section>
+<section><div class="bento grid2"><div class="card" style="grid-column: span 2; border-radius:16px">Big</div><div class="card" style="border-radius:16px">A<div class="card">nested deep card one here</div></div><div class="card" style="border-radius:16px">B<div class="card">nested deep card two here</div></div><div class="card" style="border-radius:16px">C<div class="card">nested deep card three here</div></div><div class="card" style="border-radius:16px">D</div></div></section>
+<section><p style="color:#999">Our mission paragraph one with more than twenty characters of grey text here.</p><p style="color:#999">Our mission paragraph two with more than twenty characters of grey text here.</p><p style="color:#999">Our mission paragraph three with more than twenty characters of grey text here.</p><p style="color:#999">Our mission paragraph four with more than twenty characters of grey text here.</p><p style="color:#999">Our mission paragraph five with more than twenty characters of grey text here.</p></section>
+<section><div class="marquee" style="overflow:hidden"><div style="animation: marquee 10s linear infinite">ticker ticker ticker ticker</div></div></section>
+<section><p><a class="cta glow" href="#">Start free today 🚀</a></p></section>
+</body></html>

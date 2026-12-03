@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>How we cut checkout failures by a third — Northwind</title>
+<meta name="author" content="Priya Nair">
+<style>
+body { font-family: "Segoe UI", system-ui, sans-serif; background: #ffffff; color: #1a1a1a; margin: 0 auto; max-width: 68ch; line-height: 1.6 }
+h1 { font-family: Georgia, "Palatino Linotype", serif; font-size: 44px; text-align: left; color: #111 }
+h2 { font-size: 24px; color: #111 } p { font-size: 16px } small { font-size: 14px; color: #333 }
+figure { margin: 2em 0 } figcaption { font-size: 14px; color: #333 }
+a.cta { color: #0b5fff }
+</style></head>
+<body>
+<article>
+<h1>How we cut checkout failures by a third</h1>
+<p><small>By Priya Nair · 14 Nov 2026 · 9 min read</small></p>
+<p>In October our checkout error rate hit 4.1% of attempts, roughly 900 failed orders a week. Most failures clustered around two causes: card declines we retried too aggressively, and a race between inventory holds and payment capture.</p>
+<h2>What we measured first</h2>
+<p>We instrumented every step with timings. The p95 for the whole flow was 2.8 seconds; the payment gateway alone took 1.9 seconds of that. Anything above two seconds correlated strongly with abandonment in our logs.</p>
+<figure><img src="checkout-funnel.png" alt="Checkout funnel showing drop-off between payment start and confirmation"><figcaption>Drop-off concentrated between payment start and confirmation.</figcaption></figure>
+<h2>Two changes, in order</h2>
+<p>First, we stopped retrying soft declines more than once and surfaced the bank's message verbatim instead of our generic error. Second, we moved the inventory hold to after authorization rather than before it. The second change was the one I got wrong the first time: holding after auth briefly oversold two SKUs during a sale, and we had to cancel eleven orders by hand.</p>
+<h2>Results</h2>
+<p>Four weeks later the failure rate sits at 2.7%. Median checkout time is down to 1.6 seconds. The work is not finished — international cards still fail twice as often, and that is the next investigation.</p>
+<p><a class="cta" href="/methodology">Read the methodology</a></p>
+</article>
+<footer><p><small>© Northwind Engineering. Corrections: errata@northwind.example.</small></p></footer>
+</body></html>
