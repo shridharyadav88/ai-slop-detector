@@ -93,6 +93,7 @@ class BlockParser(HTMLParser):
         super().__init__(convert_charrefs=True)
         self.headings, self.paras, self.items, self.links = [], [], [], []
         self.buf, self.href, self.in_block = [], "", None
+        self.loose = []
     def _flush(self):
         t = " ".join(" ".join(self.buf).split())
         if t:
@@ -101,17 +102,24 @@ class BlockParser(HTMLParser):
             elif self.in_block == "a": self.links.append({"text": t, "href": self.href})
             elif self.in_block == "p": self.paras.append(t)
         self.buf, self.in_block, self.href = [], None, ""
+    def _flush_loose(self):
+        t = " ".join(" ".join(self.loose).split())
+        if len(t) >= 40: self.paras.append(t)
+        self.loose = []
     def handle_starttag(self, tag, attrs):
-        if tag in ("h1","h2","h3"): self._flush(); self.in_block = "h"
-        elif tag == "li": self._flush(); self.in_block = "li"
+        if tag in ("h1","h2","h3"): self._flush(); self._flush_loose(); self.in_block = "h"
+        elif tag == "li": self._flush(); self._flush_loose(); self.in_block = "li"
         elif tag == "a":
             self._flush(); self.in_block = "a"; self.href = dict(attrs).get("href","")
-        elif tag == "p": self._flush(); self.in_block = "p"
-        elif tag in ("br","hr","div","section","tr"): self._flush()
+        elif tag == "p": self._flush(); self._flush_loose(); self.in_block = "p"
+        elif tag in ("br","hr","div","section","tr","td","table","font"): self._flush(); self._flush_loose()
     def handle_endtag(self, tag):
         if tag in ("h1","h2","h3","li","a","p"): self._flush()
+        elif tag in ("div","section","td","table","font"): self._flush_loose()
     def handle_data(self, data):
-        if self.in_block and data.strip(): self.buf.append(data)
+        if not data.strip(): return
+        if self.in_block: self.buf.append(data)
+        else: self.loose.append(data)
 
 def strip_md(s):
     s = re.sub(r"(?m)^#{1,6}\s+", "", s)
@@ -131,6 +139,7 @@ def extract_text(raw):
         return {"text": text, "headings": heads, "paras": paras, "items": [], "links": [],
                 "hrefs": [], "raw_html": ""}
     p = BlockParser(); p.feed(raw)
+    p._flush(); p._flush_loose()
     text = "\n\n".join(p.headings + p.paras + p.items)
     return {"text": text, "headings": p.headings, "paras": p.paras, "items": p.items,
             "links": p.links, "hrefs": [l["href"] for l in p.links], "raw_html": raw}
@@ -465,14 +474,15 @@ def score_page(inp):
             ratings[pid] = "unknown"
         elif st and wc < 300:
             ratings[pid] = 1 if hit else 0
-            if hit or pid == "sentence_length_uniformity":
+            if hit or ev:
                 evidence[pid] = ev[:3] + (["(half weight: 150-299 words)"] if hit else [])
                 if hit: stat_hits.add(pid)
         else:
             ratings[pid] = 1 if hit else 0
-            if hit or pid == "sentence_length_uniformity":
+            if hit or ev:
                 evidence[pid] = ev[:3]
-                if hit and st: stat_hits.add(pid)
+                if hit:
+                    if st: stat_hits.add(pid)
     other_stat = any(p in stat_hits for p in stat_hits if p not in COOCCURRENCE_GATED)
     points = 0.0
     for pid, wt, _name, _fn, st in PATTERNS:
@@ -517,7 +527,13 @@ def main():
          "## Fix first (worst first)"]
     for pid, wt, name in rows:
         if wt == 0: continue
-        L.append(f"- **{name}** (+{wt}): {FIX.get(pid,'')} Evidence: " + "; ".join(res["evidence"].get(pid, [])))
+        wc = res["stats"]["words"]
+        stat_hits = {p for p, _, _, _, st in PATTERNS if st and res["ratings"].get(p) == 1}
+        other_stat = any(p not in COOCCURRENCE_GATED for p in stat_hits)
+        eff = wt * 0.5 if wc < 300 else wt
+        if pid in COOCCURRENCE_GATED and not other_stat: eff = 0
+        tag = f"+{eff:g}" + (" (half weight)" if eff != wt and not (pid in COOCCURRENCE_GATED and not other_stat) else "") + (" (gated to 0: no co-occurring hit)" if pid in COOCCURRENCE_GATED and not other_stat else "")
+        L.append(f"- **{name}** ({tag}): {FIX.get(pid,'')} Evidence: " + "; ".join(res["evidence"].get(pid, [])))
     L += ["", "## Review-status hits (0 pts, watch list)"]
     rev = [(pid, name) for pid, wt, name in rows if wt == 0]
     L += [f"- {name}: " + "; ".join(res["evidence"].get(pid, [])) for pid, name in rev] or ["- none"]

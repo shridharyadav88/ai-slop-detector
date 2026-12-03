@@ -88,7 +88,8 @@ def _viewport_content(ctx):
 def k_viewport_meta_missing(C):
     content = _viewport_content(C["ctx"])
     if content is None or not re.search(r"width\s*=\s*device-width", content, re.I):
-        return True, ["missing <meta viewport width=device-width>" if content is None else [f"viewport without device-width: {content[:60]}"]]
+        if content is None: return True, ["missing <meta viewport width=device-width>"]
+        return True, [f"viewport present without device-width: {content[:60]}"]
     return False, []
 
 def k_zoom_disabled(C):
@@ -254,14 +255,16 @@ def tier_of(triggers):
 def score_page(inp):
     raw, base, css_text, sk, fd = WV.load_input(inp)
     ctx = WV.build_ctx(raw, base, css_text)
+    words = len(re.findall(r"[A-Za-z']+", WV.subtree_text(ctx["root"])))
+    if words < 30:
+        return {"input": inp, "status": "not_scored", "reason": f"only {words} visible words (thin page)", "craft": None}
     C = {"ctx": ctx}
     ratings, evidence, scored_triggers = {}, {}, 0
     for pid, wt, _name, _fn, scorable in PATTERNS:
         try: hit, ev = PAT_FN[pid](C)
         except Exception as e: hit, ev = False, [f"check error (counted as miss): {e}"]
         ratings[pid] = 1 if hit else 0
-        if hit or (ev and pid in ("mobile_reflow_failure", "form_no_failure_feedback",
-                                  "reduced_motion_ignored")):
+        if hit or ev:
             evidence[pid] = ev[:5]
             if hit and wt > 0: scored_triggers += 1
     points = sum(wt for pid, wt, _, _, _ in PATTERNS if ratings.get(pid) == 1)
@@ -289,6 +292,11 @@ def main():
     os.makedirs(a.out, exist_ok=True)
     jp = os.path.join(a.out, slug(a.input) + "-craft.json")
     with open(jp, "w") as f: json.dump(res, f, indent=2)
+    if res.get("status") != "scored":
+        mp = os.path.join(a.out, slug(a.input) + "-craft.md")
+        with open(mp, "w") as f: f.write(f"# CRFT: {a.input}\n\n**{res['status']}** — {res.get('reason','')}\n")
+        print(json.dumps({"status": res["status"], "reason": res.get("reason")}))
+        return
     rows = [(pid, wt, name) for pid, wt, name, _, _ in PATTERNS if res["ratings"].get(pid) == 1]
     rows.sort(key=lambda r: -r[1])
     L = [f"# CRFT {res['craft']}pts — {res['tier']} ({a.input})", "",

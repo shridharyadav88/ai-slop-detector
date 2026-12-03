@@ -159,10 +159,23 @@ def specificity(sel):
     return sel.count("#")*100 + sel.count(".")*10 + len(SEL_RX.findall(re.split(r":{1,2}", sel)[0]))
 
 class Sheet:
-    def __init__(self, rules): self.rules = rules; self.memo = {}
+    def __init__(self, rules):
+        self.rules = rules; self.memo = {}; self.varmap = {}
+        for sel, props in rules:
+            if re.search(r"(^|[\s,>])(:root|html|body|\*)($|[\s,>:.#\[])", sel):
+                for k, v in props.items():
+                    if k.startswith("--"): self.varmap[k] = v
+    def _resolve_vars(self, value, depth=0):
+        if not value or "var(" not in value or depth > 5: return value
+        def sub(m):
+            name = "--" + m.group(1)
+            fb = m.group(2)
+            rep = self.varmap.get(name, fb if fb is not None else "")
+            return self._resolve_vars(rep, depth+1)
+        return re.sub(r"var\(\s*--([\w-]+)\s*(?:,\s*(.*?))?\)", sub, value)
     def specified(self, node, prop):
         inl = parse_inline(node.attrs.get("style",""))
-        if prop in inl: return inl[prop]
+        if prop in inl: return self._resolve_vars(inl[prop])
         best, bw = None, -1
         for i,(sel,props) in enumerate(self.rules):
             if prop not in props: continue
@@ -170,7 +183,7 @@ class Sheet:
             if ok:
                 w = specificity(sel)*100000 + i
                 if w >= bw: best, bw = props[prop], w
-        return best
+        return self._resolve_vars(best) if best else None
     def computed(self, node, prop):
         key = (id(node), prop)
         if key in self.memo: return self.memo[key]
@@ -309,6 +322,11 @@ def build_ctx(raw, base, css_text):
     root = tb.root
     rules = parse_rules(css_text)
     sheet = Sheet(rules)
+    for _tb in extract_at_blocks(strip_comments(css_text), "theme").values():
+        for _d in _tb.split(";"):
+            if ":" in _d:
+                _k, _v = _d.split(":", 1)
+                if _k.strip().startswith("--"): sheet.varmap.setdefault(_k.strip(), _v.strip())
     keyframes = extract_at_blocks(strip_comments(css_text), "keyframes")
     nodes = list(walk(root))
     texts = [(n, subtree_text(n)) for n in nodes if n.tag not in ("script", "style")]
@@ -350,11 +368,11 @@ def tracked(t, ls):
 
 def d_slop_fonts(ctx):
     if ctx["font_share"] >= 0.60:
-        return True, [f"{ctx['font_share']*100:.0f}% of visible text in AI-default stack"]
+        return True, [f"{ctx['font_share']*100:.0f}% of visible text in AI-default stack (primary-family static proxy)"]
     for h in ctx["h1s"]:
-        if (ctx["sheet"].computed(h,"font-family") or "").lower() and any(
-            f in (ctx["sheet"].computed(h,"font-family") or "").lower() for f in SLOP_FONTS):
-            return True, ["hero H1 in " + (ctx["sheet"].computed(h,"font-family") or "")[:60]]
+        stack = font_stack((ctx["sheet"].computed(h,"font-family") or "").lower())
+        if stack and stack[0] in SLOP_FONTS:
+            return True, ["hero H1 primary family: " + stack[0]]
     return False, []
 
 def d_slop_fonts_2026(ctx):
@@ -596,7 +614,7 @@ def d_low_contrast(ctx):
         total += 1
         if contrast(c, bg_rgb) < 4.5: fails += 1
     if fails >= 4 and total and fails/total >= 0.25:
-        return True, [f"{fails}/{total} body blocks below WCAG AA 4.5:1"]
+        return True, [f"{fails}/{total} body blocks below WCAG AA 4.5:1 (vs nearest opaque ancestor bg)"]
     return False, []
 
 def d_crushed_tracking(ctx):
@@ -972,9 +990,9 @@ def score_page(inp):
         try: hit, ev = PAT_FN[pid](ctx)
         except Exception as e: hit, ev = False, [f"check error (counted as miss): {e}"]
         ratings[pid] = 1 if hit else 0
-        if hit:
+        if hit or ev:
             evidence[pid] = ev[:3]
-            points += wt
+            if hit: points += wt
     if ratings.get("slop_fonts") and ratings.get("centered_hero"):
         points -= 4  # upstream post-pass cap: fonts+hero <= 8 (8+4=12 -> 8)
     score = max(0, min(100, points))
@@ -1011,8 +1029,9 @@ def main():
         return
     rows = [(pid, wt, name) for pid, wt, name, _ in PATTERNS if res["ratings"].get(pid)]
     rows.sort(key=lambda r: -r[1])
+    capped = res["ratings"].get("slop_fonts") == 1 and res["ratings"].get("centered_hero") == 1
     L = [f"# VASS {res['vass']}/100 — {res['tier']} ({a.input})", "",
-         f"*{res['method']}*",
+         f"*{res['method']}*" + (" Fonts+hero combined capped at 8 (upstream post-pass)." if capped else ""),
          f"Nodes: {res['stats']['nodes']} | CSS rules: {res['stats']['css_rules']} | sheets linked/skipped: {res['stats']['stylesheets_linked']}/{res['stats']['stylesheets_skipped']} | slop-font share: {res['stats']['font_share_slop']}", "",
          "## Fix first (worst first)"]
     for pid, wt, name in rows:
@@ -1030,7 +1049,8 @@ def main():
     L += ["", "## Coverage notes",
         "- Static analysis only: no rendering, no screenshots, no computed layout.",
         "- Geometry-gated rules (areas, viewport %, loadable webfonts) use documented static proxies.",
-        "- External stylesheets: fetched same-run (target page + its own CSS only); failures counted as skipped, never silent."]
+        "- External stylesheets: fetched same-run (target page + its own CSS only); failures counted as skipped, never silent.",
+        "- Fetch guards: http(s)/file URLs only, max 5 sheets, 200KB each, 15s timeout."]
     mp = os.path.join(a.out, slug(a.input) + "-visual.md")
     with open(mp, "w") as f: f.write("\n".join(L) + "\n")
     print(json.dumps({"vass": res["vass"], "tier": res["tier"], "json": jp, "md": mp}))
