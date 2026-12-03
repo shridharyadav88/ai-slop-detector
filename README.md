@@ -93,6 +93,21 @@ noun-stack headlines, Lucide-default icons). Prose-length gates apply as specifi
 under 150 words statistical checks report unknown, 150–299 score at half weight.
 Fixtures: `copy-good.md` scores **0 — Clean**, `copy-slop.md` scores **34 — Heavy**.
 
+## Craft axis: CRFT
+
+`wass_craft.py` scores the page's **craft** — accessibility and functional basics —
+as trigger-count tiers (0 Clean / 1–2 Needs work / 3+ Failing):
+
+```bash
+python3 wass_craft.py https://example.com/some-article --out report/
+```
+
+Check IDs and weights are verbatim from the calibrated `slop-detect` craft table (MIT):
+missing viewport, disabled zoom, dead CTAs, generic labels, stripped focus rings, grey-on-color
+text, hidden content, wide body tracking. Checks needing a renderer or interaction
+(mobile reflow, form probing) report unknown and never score. Fixtures: `craft-good.html`
+scores **0 — Clean**, `craft-slop.html` scores **75 — Failing**.
+
 ## Cost & reliability
 
 - `wass.py`: **$0 always.** Standard library only, no network except fetching the page you point it at.
@@ -131,6 +146,8 @@ Fixtures: `copy-good.md` scores **0 — Clean**, `copy-slop.md` scores **34 — 
 - `wass_visual.py` — visual scorer (50 UI patterns, stdlib only).
 - `wass_copy.py` — copy-tells scorer (27 prose patterns, stdlib only).
 - `copy-good.md`, `copy-slop.md` — copy fixtures (0 vs 34).
+- `wass_craft.py` — craft/a11y scorer (11 checks, stdlib only).
+- `craft-good.html`, `craft-slop.html` — craft fixtures (0 vs 75).
 - `good-visual.html`, `slop-visual.html` — visual fixtures (0 vs 100).
 - `wass_hybrid.py` — hybrid scorer (code + one AI extraction seat + fallback ladder).
 - `wass_sample.py` — multi-page sampling with code pre-filter and rollup.
