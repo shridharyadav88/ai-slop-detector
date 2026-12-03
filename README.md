@@ -1,39 +1,102 @@
-# WASS hybrid — single-page AI-slop scorer
-Prereq: `claude` CLI on PATH (Claude Pro login). No API key, no pip deps.
-Run: `python3 wass_hybrid.py <file-or-URL> [--out DIR] [--model haiku] [--no-cache]`
-Reads: local file or one page fetch (never verification searches — offline lock holds).
-Writes: `<slug>.hybrid.json` + `.hybrid.md` in --out. Reruns hit sha-cache (.wass-cache/), $0.
-Bands (higher = worse): 0-15 High quality / 16-30 Generally good / 31-50 Mixed / 51-70 High AI slop / 71-100 Severe.
-Genre scope: WASS scores experience-driven web content (blogs, marketing, reviews, portfolios — the slop habitat). Reference works (encyclopedias, paper abstracts) read Mixed by construction: no first-hand markers, institutional instead of personal authorship. See critic/rounds/04/calibration.md.
-Split: code counts what is countable (repetition, filler, links, dashes, placeholders); one AI seat judges what needs understanding (claim plausibility, real-vs-imitated experience, citation support, credential credibility).
-Honesty labels: originality = INTRA-PAGE PROXY (no corpus); accuracy = knowledge-cutoff, no live verification.
-Math in code: WASS = sum(Wi*Ri/5). Seat failure -> fallback LLM seat, then labeled code ratings (scored:code_fallback); <30-word input -> not_scored. Never a silent zero.
+# WASS — Website AI Slop Scorer
 
-## Why this seat (one-line counterexample per dim)
-- originality/code: intra-page repeat detection is exact trigram overlap; an AI asked about originality reasons about meaning and misses copies.
-- density/code: filler-rate per 100 words is arithmetic; an AI "feels" density and drifts.
-- repetitiveness/code: shingle overlap is exact; an AI summarizes and undercounts.
-- generic_ai/code: phrase/dash rates are regex; an AI normalizes style and excuses it.
-- seo/code: affiliate params and clickbait lexicon are patterns; an AI debates intent instead of counting.
-- editorial/code: placeholders, doubles, alt text are checkable; an AI proofreads past them.
-- accuracy: seat extracts precise claims with verdicts (plausible/dubious/fabricated-looking) plus contradictions; code maps counts to 0-5. Counterexample it replaces: asking the seat to rate directly lets it invent confidence.
-- expertise: seat extracts experience markers with quotes; code maps marker count/kinds to 0-5. Counterexample it replaces: keyword counting rewards stuffing.
-- research: seat assesses each link (real/relevant/supports); code maps support ratio to 0-5. Counterexample it replaces: link counting rewards padding.
-- authorship: seat extracts name/bio/date/credential; code maps presence to 0-5. Counterexample it replaces: presence regex can't judge credibility.
+Scores any single web page **0–100 for AI slop** (higher = worse): low-value, generic,
+repetitive, or misleading content, whether written by a human or a machine.
 
-## Measured cost
-Fresh page: 1 seat call (haiku default, ~$0.004 pool-acct; sonnet ~$0.07 — see shootout.md, B4). Reruns: sha-cache hit, $0.
-Seat input budget: first 8000 chars, 60 links, 12 headings (prompt sha in JSON).
-Failure policy: primary claude seat -> fallback LLM seat via cursor-agent (default gemini-4-neon-medium, --fallback-model; empty string disables) -> labeled code ratings, status scored:code_fallback. Never a silent zero.
-Prereq detail: `claude` CLI logged in (Claude Pro). No browser, no verification searches — offline lock holds.
+AI-generated content can be excellent. This tool doesn't detect AI authorship —
+it measures **content quality** across 10 weighted dimensions and explains every point.
 
-## Sampling (wass_sample.py)
-`python3 wass_sample.py PAGE... [--out DIR] [--margin 5] [--model haiku]` scores each page code-only, then calls the seat only for uncertain pages (code total within margin of a band edge, or >= 70). Certain pages get `scored:code_only` (AI dims are keyword proxies — said on the row). Rollup reports mean/median/max plus fresh seat calls and pool-acct cost. Short pages (<30 words) are never routed to the seat.
+```bash
+# Zero-setup version: pure Python, no keys, no tokens, no network (except fetching the page itself)
+python3 wass.py https://example.com/some-article --out report/
 
-## Extend (named seams)
-- Dimension registry: WEIGHTS in wass.py; AI_DIMS/CODE_DIMS + FIX + PROMPT in wass_hybrid.py; add a dim by adding one weight, one seat line or scorer, one fix line.
-- Entry seam: score_page(input, model, use_cache) returns (res, report_lines, slug) — sampling loops call it per page, no CLI needed.
-- Shared helpers: wass.slugify / wass.host_of / wass.score / wass.band.
+# Full version: adds one AI reading for the 4 dimensions that need understanding
+python3 wass_hybrid.py https://example.com/some-article --out report/
+```
 
-## Repeatability note
-Fresh seat calls can vary between runs (model judgment, not deterministic). Only cache hits are verdict-identical — rerun to confirm, or pin --model and keep the cache.
+Each run writes a JSON file (for tooling) and a Markdown report (for humans) with a
+worst-first **"Fix first"** list — every flagged dimension names its cost in points,
+a concrete fix, and the exact evidence behind the score.
+
+## Try it in 30 seconds
+
+```bash
+git clone https://github.com/shridharyadav88/ai-slop-detector.git
+cd ai-slop-detector
+python3 wass.py good.md --out demo/
+cat demo/good-md.md
+```
+
+Included fixtures show both ends of the scale: `good.md` (a concrete engineering
+postmortem) scores **13.2 — High quality**; `slop.md` (generic filler) scores
+**70.0 — High AI slop**. A 56-point gap, computed with zero tokens.
+
+## How scoring works
+
+Ten dimensions, each rated 0 (excellent) to 5 (severe), combined as a weighted sum:
+
+```
+WASS = Σ ( weightᵢ × ratingᵢ / 5 )        → 0–100, higher = more slop
+```
+
+| # | Dimension | Weight | What it measures |
+|---|-----------|--------|------------------|
+| 1 | Originality | 15 | Genuinely new vs paraphrased boilerplate |
+| 2 | Factual accuracy | 15 | Verifiable claims vs fabricated-sounding stats |
+| 3 | Information density | 10 | Useful content per paragraph vs padding |
+| 4 | Expertise & experience | 10 | First-hand depth vs generic summary |
+| 5 | Research & citations | 10 | Real, supporting sources vs name-dropping links |
+| 6 | Repetitiveness | 10 | Same ideas repeated with different words |
+| 7 | Generic AI patterns | 8 | Formulaic phrasing, filler transitions, dash habits |
+| 8 | SEO manipulation | 8 | Built to rank vs built to help |
+| 9 | Authorship | 7 | Identifiable, credible author vs anonymous text |
+| 10 | Editorial quality | 7 | Placeholders, errors, broken references |
+
+**Bands:** 0–15 High quality · 16–30 Generally good · 31–50 Mixed quality ·
+51–70 High AI slop · 71–100 Severe AI slop.
+
+Six dimensions are pure code (regex, counts, ratios — byte-identical every run).
+Four need reading comprehension (is this claim plausible? does this link support
+that sentence?), so the hybrid version asks **one** AI call to *extract checkable
+facts with exact page quotes* — and then **code** turns those facts into 0–5
+ratings with fixed, published rules. The AI never scores anything directly, and
+any quote it invents that isn't in the page is dropped automatically.
+
+## Cost & reliability
+
+- `wass.py`: **$0 always.** Standard library only, no network except fetching the page you point it at.
+- `wass_hybrid.py`: one AI call per fresh page (~$0.004 with the default Haiku seat —
+  verified at parity with a 20x-pricier seat on a labeled set). Verdicts are cached
+  by content hash, so re-runs are **free and identical**.
+- If the AI seat fails, a fallback seat on a different provider tries next; if both
+  fail you get labeled code-only scores — never a silent zero, never a crash.
+- Inputs under 30 words are declined as `not_scored` instead of judged.
+- AI judgments vary slightly run to run (all LLM judges do — it's inherent to how
+  they're served, not a bug in this tool). The cache makes reruns exact; reports
+  always state which seat judged and whether the result was fresh or cached.
+
+## Honest limits (read before citing a score)
+
+- **Scores pages, not sites.** For a whole site, use `wass_sample.py`: it scores
+  every page with the free code pass and calls the AI seat only for uncertain pages
+  (near a band edge), then rolls up mean/median/max plus total spend.
+- **Knowledge cutoff, no live verification.** Factual checks are plausibility
+  judgments from the model's training, not web fact-checks.
+- **Originality is intra-page.** Without a web corpus it can't tell you the text
+  was copied from elsewhere — only that it repeats itself.
+- **Built for experience-driven content** (blogs, reviews, marketing, portfolios —
+  the natural habitat of slop). Reference works like encyclopedias read as Mixed
+  by construction: they contain no first-hand markers by design.
+
+## Requirements
+
+- Python 3 (standard library only — no `pip install` anything).
+- For `wass_hybrid.py`: the `claude` CLI logged in. The fallback seat uses
+  `cursor-agent`. Everything else degrades gracefully without them.
+
+## Layout
+
+- `wass.py` — deterministic scorer (10 dims, stdlib only).
+- `wass_hybrid.py` — hybrid scorer (code + one AI extraction seat + fallback ladder).
+- `wass_sample.py` — multi-page sampling with code pre-filter and rollup.
+- `good.md`, `slop.md`, `fix-*.md/.html` — labeled fixtures that double as regression tests.
