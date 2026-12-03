@@ -13,14 +13,9 @@ CODE_DIMS = [k for k in wass.WEIGHTS if k not in AI_DIMS]
 CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".wass-cache")
 TEXT_CAP, LINK_CAP = 8000, 60
 MIN_WORDS = 30
-PROMPT = """Score ONE web page on 4 AI-slop dimensions, 0 (excellent) to 5 (severe slop).
-No browsing happened: judge from the text below plus your own knowledge (knowledge
-cutoff applies), and say where live verification would be needed. Quote the page.
-- accuracy: are specific claims (numbers, dates, studies, superlatives) plausible and internally consistent? Penalize fabricated-looking stats, contradictions, hallucinated references.
-- expertise: first-hand experience (concrete process detail, failures, trade-offs, measurements) or generic surface summary?
-- research: do the linked sources look real, relevant, and capable of supporting the claims?
-- authorship: credible named author with relevant credentials/bio and dates? (A domain/title name-match is only an identity hint, not proof.)
-Return ONLY this JSON, nothing else: {"accuracy":{"r":0,"why":"...","conf":"high|med|low"},"expertise":{"r":0,"why":"...","conf":"high|med|low"},"research":{"r":0,"why":"...","conf":"high|med|low"},"authorship":{"r":0,"why":"...","conf":"high|med|low"}}
+PROMPT = """Extract checkable facts from ONE web page. Score nothing. Return ONLY JSON.
+Rules: quote the page EXACTLY (character-for-character substrings) — never invent quotes, numbers, names, or links. No browsing happened: where you cannot verify something, say so in the note field, do not guess.
+{"accuracy":{"precise_claims":[{"quote":"exact page substring carrying a specific number, date, study, statistic, or superlative","kind":"number|date|study|statistic|superlative|quotation","verdict":"plausible|dubious|fabricated-looking","note":"why, in a few words"}],"contradictions":[{"quote_a":"...","quote_b":"...","note":"..."}]},"expertise":{"markers":[{"quote":"exact page substring showing first-hand experience","kind":"measurement|failure|tradeoff|process|deployment|credential"}]},"research":{"assessments":[{"url":"exact URL copied from LINKS below","real":true,"relevant":true,"supports_claims":true,"note":"..."}]},"authorship":{"name":"exact author name from the page, or null","bio_present":true,"date_present":true,"credential":"exact credential text from the page, or null"}}
 PAGE META:
 %s
 PAGE TEXT:
@@ -46,7 +41,7 @@ class SeatFail(Exception):
 
 def _run_claude(prompt, model):
     try:
-        p = subprocess.run(["claude", "-p", "--model", model, "--max-turns", "8",
+        p = subprocess.run(["claude", "-p", "--model", model, "--max-turns", "1",
                             "--output-format", "json", prompt],
                            capture_output=True, text=True, timeout=280)
     except OSError as e:
@@ -79,28 +74,189 @@ def _run_cursor(prompt, model):
 PROMPT_SHA = hashlib.sha256(PROMPT.encode()).hexdigest()[:12]
 
 
+def _clip(s, n=300):
+    s = s.strip()
+    return s if len(s) <= n else s[:n].rsplit(" ", 1)[0] + " …"
+
+
 def validate(v):
+    """Validate an extraction seat response. Returns cleaned extraction or raises SeatFail."""
     if not isinstance(v, dict):
         raise SeatFail("seat JSON not a dict")
-    out = {}
     for k in AI_DIMS:
-        s = v.get(k)
-        if not isinstance(s, dict):
+        if k not in v or not isinstance(v[k], dict):
             raise SeatFail("seat JSON missing dim " + k)
-        try:
-            r = int(s.get("r"))
-        except (TypeError, ValueError):
-            raise SeatFail("seat JSON bad r for " + k)
-        why, conf = s.get("why"), s.get("conf")
-        if not isinstance(why, str) or not why.strip():
-            raise SeatFail("seat JSON bad why for " + k)
-        if conf not in ("high", "med", "low"):
-            raise SeatFail("seat JSON bad conf for " + k)
-        why = why.strip()
-        if len(why) > 600:
-            why = why[:600].rsplit(" ", 1)[0] + " …"
-        out[k] = {"r": max(0, min(5, r)), "why": why, "conf": conf}
+    out = {}
+    acc = v["accuracy"]
+    claims = acc.get("precise_claims")
+    contra = acc.get("contradictions")
+    if not isinstance(claims, list) or not isinstance(contra, list):
+        raise SeatFail("accuracy must carry precise_claims[] + contradictions[]")
+    clean_claims = []
+    for i, c in enumerate(claims):
+        if not isinstance(c, dict):
+            raise SeatFail("accuracy claim %d not a dict" % i)
+        q = c.get("quote")
+        if not isinstance(q, str) or not q.strip():
+            raise SeatFail("accuracy claim %d bad quote" % i)
+        if c.get("kind") not in ("number", "date", "study", "statistic", "superlative", "quotation"):
+            raise SeatFail("accuracy claim %d bad kind" % i)
+        if c.get("verdict") not in ("plausible", "dubious", "fabricated-looking"):
+            raise SeatFail("accuracy claim %d bad verdict" % i)
+        clean_claims.append({"quote": q.strip()[:600], "kind": c["kind"],
+                             "verdict": c["verdict"], "note": _clip(str(c.get("note", "")))})
+    clean_contra = []
+    for i, c in enumerate(contra):
+        if not isinstance(c, dict):
+            raise SeatFail("contradiction %d not a dict" % i)
+        for f in ("quote_a", "quote_b", "note"):
+            if not isinstance(c.get(f), str) or not c[f].strip():
+                raise SeatFail("contradiction %d bad %s" % (i, f))
+        clean_contra.append({"quote_a": c["quote_a"].strip()[:600],
+                             "quote_b": c["quote_b"].strip()[:600], "note": _clip(c["note"])})
+    out["accuracy"] = {"precise_claims": clean_claims, "contradictions": clean_contra}
+    markers = v["expertise"].get("markers")
+    if not isinstance(markers, list):
+        raise SeatFail("expertise must carry markers[]")
+    clean_markers = []
+    for i, m in enumerate(markers):
+        if not isinstance(m, dict):
+            raise SeatFail("marker %d not a dict" % i)
+        q = m.get("quote")
+        if not isinstance(q, str) or not q.strip():
+            raise SeatFail("marker %d bad quote" % i)
+        if m.get("kind") not in ("measurement", "failure", "tradeoff", "process",
+                                 "deployment", "credential"):
+            raise SeatFail("marker %d bad kind" % i)
+        clean_markers.append({"quote": q.strip()[:600], "kind": m["kind"]})
+    out["expertise"] = {"markers": clean_markers}
+    assess = v["research"].get("assessments")
+    if not isinstance(assess, list):
+        raise SeatFail("research must carry assessments[]")
+    clean_assess = []
+    for i, a in enumerate(assess):
+        if not isinstance(a, dict):
+            raise SeatFail("assessment %d not a dict" % i)
+        if not isinstance(a.get("url"), str) or not a["url"].strip():
+            raise SeatFail("assessment %d bad url" % i)
+        for f in ("real", "relevant", "supports_claims"):
+            if not isinstance(a.get(f), bool):
+                raise SeatFail("assessment %d bad %s (must be true/false)" % (i, f))
+        clean_assess.append({"url": a["url"].strip()[:300], "real": a["real"],
+                             "relevant": a["relevant"], "supports_claims": a["supports_claims"],
+                             "note": _clip(str(a.get("note", "")))})
+    out["research"] = {"assessments": clean_assess}
+    au = v["authorship"]
+    name, cred = au.get("name"), au.get("credential")
+    if name is not None and (not isinstance(name, str) or not name.strip()):
+        raise SeatFail("authorship bad name (must be exact text or null)")
+    if cred is not None and (not isinstance(cred, str) or not cred.strip()):
+        raise SeatFail("authorship bad credential (must be exact text or null)")
+    for f in ("bio_present", "date_present"):
+        if not isinstance(au.get(f), bool):
+            raise SeatFail("authorship bad %s (must be true/false)" % f)
+    out["authorship"] = {"name": name.strip()[:200] if name else None,
+                         "bio_present": au["bio_present"], "date_present": au["date_present"],
+                         "credential": cred.strip()[:300] if cred else None}
     return out
+
+
+def _grounded(q, normtext):
+    nq = "".join(ch for ch in q.lower() if ch.isalnum() or ch == " ")
+    return bool(nq) and nq in normtext
+
+
+def score_extraction(X, model, text="", links=()):
+    """Deterministic 0-5 ratings from a validated extraction. Every threshold lives here, in code.
+    Quotes/URLs not found in the page are dropped and counted (fabrication firewall).
+    Returns {dim: (rating, [evidence strings])}."""
+    normtext = "".join(ch for ch in text.lower() if ch.isalnum() or ch == " ")
+    linkset = set(links)
+    tag = "knowledge-cutoff, no live verification (seat %s extracts, code scores)" % model
+    E = {}
+    raw_claims = X["accuracy"]["precise_claims"]
+    claims = [c for c in raw_claims if _grounded(c["quote"], normtext)]
+    dropped_q = len(raw_claims) - len(claims)
+    grounded_contra = []
+    for c in X["accuracy"]["contradictions"]:
+        if _grounded(c["quote_a"], normtext) and _grounded(c["quote_b"], normtext):
+            grounded_contra.append(c)
+        else:
+            dropped_q += 1
+    contra = grounded_contra
+    f = sum(1 for c in claims if c["verdict"] == "fabricated-looking")
+    d = sum(1 for c in claims if c["verdict"] == "dubious")
+    s = 2 * f + d + 2 * min(len(contra), 2)
+    if not claims and not contra:
+        r = 0
+    else:
+        r = 0 if s == 0 else 1 if s <= 1 else 2 if s <= 2 else 3 if s <= 4 else 4 if s <= 6 else 5
+    lines = ["INTRA-CLAIM audit: %d precise claims (%d fabricated-looking, %d dubious, %d contradictions)"
+             % (len(claims), f, d, len(contra))]
+    if dropped_q:
+        lines.append("%d ungrounded quotes dropped (not found in page text)" % dropped_q)
+    for c in claims:
+        if c["verdict"] != "plausible":
+            lines.append("[%s] '%s' — %s" % (c["verdict"], c["quote"][:160], c["note"][:120]))
+    for c in contra:
+        lines.append("[contradiction] '%s' vs '%s' — %s"
+                     % (c["quote_a"][:120], c["quote_b"][:120], c["note"][:120]))
+    lines.append(tag)
+    E["accuracy"] = (r, lines)
+    raw_markers = X["expertise"]["markers"]
+    markers = [m for m in raw_markers if _grounded(m["quote"], normtext)]
+    dropped_m = len(raw_markers) - len(markers)
+    kinds = {m["kind"] for m in markers}
+    ft = bool(kinds & {"failure", "tradeoff"})
+    m = len(markers)
+    if m == 0:
+        r = 5
+    elif m == 1:
+        r = 4
+    elif m == 2:
+        r = 3
+    elif ft and len(kinds) >= 4 and m >= 5:
+        r = 0
+    elif ft and len(kinds) >= 2:
+        r = 1
+    else:
+        r = 2
+    lines = ["%d experience markers (%s)" % (m, ", ".join(sorted(kinds)) or "none")]
+    if dropped_m:
+        lines.append("%d ungrounded quotes dropped (not found in page text)" % dropped_m)
+    for mm in markers[:4]:
+        lines.append("[%s] '%s'" % (mm["kind"], mm["quote"][:160]))
+    lines.append(tag)
+    E["expertise"] = (r, lines)
+    raw_a = X["research"]["assessments"]
+    a = [x for x in raw_a if x["url"] in linkset]
+    dropped_u = len(raw_a) - len(a)
+    if not a:
+        stmt = (("seat assessed none of %d page links" % len(links)) if links
+                else "no links on page — no evidence base")
+        E["research"] = (4, [stmt, tag])
+    else:
+        sup = sum(1 for x in a if x["supports_claims"])
+        fake = sum(1 for x in a if not x["real"])
+        r = min(5, round((1 - sup / len(a)) * 4) + min(fake, 2))
+        lines = ["%d/%d assessed links support claims; %d look unreal" % (sup, len(a), fake)]
+        if dropped_u:
+            lines.append("%d assessments dropped (URL not on page)" % dropped_u)
+        for x in a:
+            if not x["supports_claims"] or not x["real"]:
+                lines.append("[%s] %s — %s" % (
+                    "unreal" if not x["real"] else "unsupporting", x["url"][:100], x["note"][:120]))
+        lines.append(tag)
+        E["research"] = (r, lines)
+    au = X["authorship"]
+    r = max(0, 5 - (2 if au["name"] else 0) - (1 if au["bio_present"] else 0)
+            - (1 if au["date_present"] else 0) - (1 if au["credential"] else 0))
+    desc = "name %s, bio %s, date %s, credential %s" % (
+        "'%s'" % au["name"][:60] if au["name"] else "none",
+        "yes" if au["bio_present"] else "no", "yes" if au["date_present"] else "no",
+        "'%s'" % au["credential"][:60] if au["credential"] else "none")
+    E["authorship"] = (r, [desc, tag])
+    return E
 
 
 def judge(text, links, meta, model, fallback_model="", use_cache=True):
@@ -116,7 +272,11 @@ def judge(text, links, meta, model, fallback_model="", use_cache=True):
             pass  # cache unusable; scoring continues, nothing cached
     if use_cache and os.path.exists(cp):
         try:
-            v = validate(json.load(open(cp)))
+            raw_cached = json.load(open(cp))
+            v = validate(raw_cached)
+            for k in ("_model", "_seat", "_fallback_from"):
+                if k in raw_cached:
+                    v[k] = raw_cached[k]
             v["_cached"] = True
             return v
         except (SeatFail, ValueError, OSError):
@@ -194,10 +354,9 @@ def score_page(inp, model, use_cache, fallback_model="gemini-4-neon-medium"):
                       use_cache=use_cache)
             seat_info = {"model": J.get("_model", model), "cached": J["_cached"],
                            "tokens": J.get("_seat"), "fallback_from": J.get("_fallback_from")}
+            E = score_extraction(J, J.get("_model", model), d["text"], d["links"])
             for k in AI_DIMS:
-                R[k] = J[k]["r"]
-                ev[k] = ["AI seat (%s, knowledge-cutoff, no live verification) [conf %s]: %s"
-                         % (J.get("_model", model), J[k]["conf"], J[k]["why"])]
+                R[k], ev[k] = E[k]
         except SeatFail as e:
             status = "scored:code_fallback"
             seat_info = {"model": model, "failed": str(e)[:200]}

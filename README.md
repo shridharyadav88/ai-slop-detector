@@ -15,10 +15,10 @@ Math in code: WASS = sum(Wi*Ri/5). Seat failure -> fallback LLM seat, then label
 - generic_ai/code: phrase/dash rates are regex; an AI normalizes style and excuses it.
 - seo/code: affiliate params and clickbait lexicon are patterns; an AI debates intent instead of counting.
 - editorial/code: placeholders, doubles, alt text are checkable; an AI proofreads past them.
-- accuracy/AI: code counts claims but cannot judge plausibility; needs knowledge of the world.
-- expertise/AI: markers are gameable keywords; telling real process detail from imitation needs understanding.
-- research/AI: code counts links; only reading tells whether a source supports the claim.
-- authorship/AI: presence is regex; credibility needs background knowledge.
+- accuracy: seat extracts precise claims with verdicts (plausible/dubious/fabricated-looking) plus contradictions; code maps counts to 0-5. Counterexample it replaces: asking the seat to rate directly lets it invent confidence.
+- expertise: seat extracts experience markers with quotes; code maps marker count/kinds to 0-5. Counterexample it replaces: keyword counting rewards stuffing.
+- research: seat assesses each link (real/relevant/supports); code maps support ratio to 0-5. Counterexample it replaces: link counting rewards padding.
+- authorship: seat extracts name/bio/date/credential; code maps presence to 0-5. Counterexample it replaces: presence regex can't judge credibility.
 
 ## Measured cost
 Fresh page: 1 seat call, ~800-1500 output tokens, ~$0.08 pool-acct (see seat.tokens + seat.cost_usd in JSON). Reruns: sha-cache hit, $0.
