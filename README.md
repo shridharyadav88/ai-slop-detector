@@ -1,10 +1,21 @@
 # WASS — Website AI Slop Scorer
 
+Built by Shridhar Ashok Yadav · v1.1.1 · 2026-12-04 ·
+[GitHub](https://github.com/shridharyadav88) · [ai-slop-scorer on PyPI](https://pypi.org/project/ai-slop-scorer/) · method and numbers in
+[VALIDATION.md](https://github.com/shridharyadav88/ai-slop-detector/blob/main/VALIDATION.md)
+
 Scores any single web page **0–100 for AI slop** (higher = worse): low-value, generic,
 repetitive, or misleading content, whether written by a human or a machine.
 
 AI-generated content can be excellent. This tool doesn't detect AI authorship —
 it measures **content quality** across 10 weighted dimensions and explains every point.
+
+It started as a ChatGPT rubric for "AI slop" that I refused to run as a black box. So I rebuilt it
+as four deterministic scorers — content, visual, copy, craft — and calibrated each one against
+fixtures until the separations held: content 13.2 vs 70.0, visual 0 vs 100, copy 34 vs 0,
+craft 0 vs 75. Dogfood on live sites caught real bugs, including a visual engine blind to
+`var()`-driven CSS that five real pages exposed. No tokens spent scoring, ever; the one AI call
+in the system only extracts quotes for a human to audit, and even that is optional.
 
 ```bash
 # Zero-setup version: pure Python, no keys, no tokens, no network (except fetching the page itself)
@@ -80,7 +91,7 @@ WASS = Σ ( weightᵢ × ratingᵢ / 5 )        → 0–100, higher = more slop
 | 7 | Generic AI patterns | 8 | Formulaic phrasing, filler transitions, dash habits |
 | 8 | SEO manipulation | 8 | Built to rank vs built to help |
 | 9 | Authorship | 7 | Identifiable, credible author vs anonymous text |
-| 10 | Editorial quality | 7 | Placeholders, errors, broken references |
+| 10 | Editorial quality | 7 | Leftover template text, errors, broken references |
 
 **Bands:** 0–15 High quality · 16–30 Generally good · 31–50 Mixed quality ·
 51–70 High AI slop · 71–100 Severe AI slop.
@@ -101,9 +112,9 @@ against 50 checkable UI patterns (tiers: Clean 0–9 / Mild 10–27 / Heavy 28+)
 python3 wass_visual.py https://example.com/some-article --out report/
 ```
 
-Same guarantees as the content scorer: stdlib only, $0, no rendering, no screenshots —
+Same deal as the content scorer: stdlib only, $0, no rendering, no screenshots —
 pure static HTML+CSS analysis with a mini cascade engine. Pattern weights are borrowed
-verbatim from the calibrated `slop-detect` table (MIT), plus 6 added checks of our own
+verbatim from the calibrated [`slop-detect`](https://github.com/ravidsrk/slop-detect) table (MIT), plus 6 added checks of our own
 (marked `[OURS]`); review-status items report at 0 points. Included fixtures:
 `good-visual.html` scores **0 — Clean**, `slop-visual.html` scores **100 — Heavy**.
 Your own site scores both: WASS for words, VASS for pixels.
@@ -117,8 +128,8 @@ Your own site scores both: WASS for words, VASS for pixels.
 python3 wass_copy.py https://example.com/some-article --out report/
 ```
 
-Same stdlib-only, $0 guarantees. Pattern weights are verbatim from the calibrated
-`slop-detect` copy-axis table (MIT), plus 3 of our own (numbers-as-words,
+Same $0, zero-token rules. Pattern weights are verbatim from the calibrated
+[`slop-detect`](https://github.com/ravidsrk/slop-detect) copy-axis table (MIT), plus 3 of our own (numbers-as-words,
 noun-stack headlines, Lucide-default icons). Prose-length gates apply as specified:
 under 150 words statistical checks report unknown, 150–299 score at half weight.
 Fixtures: `copy-good.md` scores **0 — Clean**, `copy-slop.md` scores **34 — Heavy**.
@@ -132,7 +143,7 @@ as trigger-count tiers (0 Clean / 1–2 Needs work / 3+ Failing):
 python3 wass_craft.py https://example.com/some-article --out report/
 ```
 
-Check IDs and weights are verbatim from the calibrated `slop-detect` craft table (MIT):
+Check IDs and weights are verbatim from the calibrated [`slop-detect`](https://github.com/ravidsrk/slop-detect) craft table (MIT):
 missing viewport, disabled zoom, dead CTAs, generic labels, stripped focus rings, grey-on-color
 text, hidden content, wide body tracking. Checks needing a renderer or interaction
 (mobile reflow, form probing) report unknown and never score. Fixtures: `craft-good.html`
@@ -148,14 +159,15 @@ mean/median/max, with a flags column (low-confidence, skipped stylesheets, failu
 python3 wass_site.py page1.html page2.md https://example.com/post --out report/
 ```
 
-Deliberately no single-number site score — the axes measure different things, and the
-report says so. Same $0, stdlib-only, deterministic guarantees; reruns are byte-identical.
+No single-number site score. The axes measure different things, so the report refuses
+to mash them together. Still $0 and deterministic; reruns are byte-identical.
 
 ## Cost & reliability
 
 - `wass.py`: **$0 always.** Standard library only, no network except fetching the page you point it at.
 - `wass_hybrid.py`: one AI call per fresh page (~$0.004 with the default Haiku seat —
-  verified at parity with a 20x-pricier seat on a labeled set). Verdicts are cached
+  verified at parity with a 20x-pricier seat on a labeled set, see
+  [VALIDATION.md](https://github.com/shridharyadav88/ai-slop-detector/blob/main/VALIDATION.md)). Verdicts are cached
   by content hash, so re-runs are **free and identical**.
 - If the AI seat fails, a fallback seat on a different provider tries next; if both
   fail you get labeled code-only scores — never a silent zero, never a crash.
