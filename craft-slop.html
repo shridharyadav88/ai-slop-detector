@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>SlopCo — ship fast</title>
+<style>
+body { font-family: Inter, sans-serif; margin: 0 }
+a:focus { outline: none }
+button:focus { outline: none }
+.tracked { letter-spacing: 0.08em; font-size: 16px }
+@keyframes marquee { from { transform: translateX(0) } to { transform: translateX(-50%) } }
+.ticker { animation: marquee 12s linear infinite }
+</style></head>
+<body>
+<header class="hero">
+<h1>Ship fast with SlopCo</h1>
+<p><a href="#">Start free today now</a></p>
+</header>
+<nav>
+<a href="#">Learn more</a>
+<a href="/docs">Click here</a>
+<a href="javascript:void(0)">Sign up</a>
+<button>Submit</button>
+</nav>
+<section>
+<div style="background:#7c3aed; padding: 20px">
+<p style="color:#888">First grey paragraph with more than thirty characters of text here.</p>
+<p style="color:#888">Second grey paragraph with more than thirty characters of text here.</p>
+<p style="color:#888">Third grey paragraph with more than thirty characters of text here.</p>
+</div>
+<p class="tracked">This body paragraph is set with very wide letter spacing across more than sixty characters of running text for no good reason at all here.</p>
+<p class="tracked">A second wide-tracked paragraph also runs past sixty characters with loose spacing that hurts readability for everyone reading this.</p>
+<p style="opacity:0">Hidden launch announcement text that never appears on screen</p>
+</section>
+<div class="ticker">ticker ticker ticker ticker ticker ticker ticker ticker</div>
+<form><label>Email<input type="email" required></label><button>Join</button></form>
+</body></html>

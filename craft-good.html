@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Northwind engineering blog</title>
+<style>
+body { font-family: Georgia, serif; color: #1a1a1a; background: #fff; max-width: 68ch; margin: 0 auto }
+a:focus-visible { outline: 2px solid #0b5fff; outline-offset: 2px }
+@media (prefers-reduced-motion: reduce) { * { animation: none } }
+</style></head>
+<body>
+<header><h1>Northwind engineering</h1>
+<nav><a href="/methodology">Read the methodology</a> <a href="/archive">Browse the archive</a></nav></header>
+<article>
+<h2>How we cut checkout failures by a third</h2>
+<p>In October our checkout error rate hit 4.1% of attempts. Most failures clustered around card declines and a race between inventory holds and payment capture.</p>
+<p><a href="/checkout-post">Read the full checkout postmortem</a></p>
+<figure><img src="funnel.png" alt="Checkout funnel showing drop-off between payment and confirmation"><figcaption>Drop-off concentrated after payment start.</figcaption></figure>
+</article>
+<form><label for="e">Email for new posts</label><input id="e" type="email" required><p role="alert" hidden>Enter a valid email</p><button>Subscribe to new posts</button></form>
+</body></html>
