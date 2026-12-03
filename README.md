@@ -1,19 +1,19 @@
 # WASS — Website AI Slop Scorer
 
-Built by Shridhar Ashok Yadav · v1.1.1 · 2026-12-04 ·
+Built by Shridhar Ashok Yadav · v1.1.2 · December 4, 2026 ·
 [GitHub](https://github.com/shridharyadav88) · [ai-slop-scorer on PyPI](https://pypi.org/project/ai-slop-scorer/) · method and numbers in
 [VALIDATION.md](https://github.com/shridharyadav88/ai-slop-detector/blob/main/VALIDATION.md)
 
 Scores any single web page **0–100 for AI slop** (higher = worse): low-value, generic,
 repetitive, or misleading content, whether written by a human or a machine.
 
-AI-generated content can be excellent. This tool doesn't detect AI authorship —
-it measures **content quality** across 10 weighted dimensions and explains every point.
+AI-generated content can be excellent. This tool doesn't detect AI authorship.
+It measures **content quality** across 10 weighted dimensions and explains every point.
 
 It started as a ChatGPT rubric for "AI slop" that I refused to run as a black box. So I rebuilt it
-as four deterministic scorers — content, visual, copy, craft — and calibrated each one against
+as four deterministic scorers (content, visual, copy, craft). I measured each one against
 fixtures until the separations held: content 13.2 vs 70.0, visual 0 vs 100, copy 34 vs 0,
-craft 0 vs 75. Dogfood on live sites caught real bugs, including a visual engine blind to
+craft 0 vs 75. Dogfood on live sites caught real failures, including a visual engine blind to
 `var()`-driven CSS that five real pages exposed. No tokens spent scoring, ever; the one AI call
 in the system only extracts quotes for a human to audit, and even that is optional.
 
@@ -26,7 +26,7 @@ python3 wass_hybrid.py https://example.com/some-article --out report/
 ```
 
 Each run writes a JSON file (for tooling) and a Markdown report (for humans) with a
-worst-first **"Fix first"** list — every flagged dimension names its cost in points,
+worst-first **"Fix first"** list: every flagged dimension names its cost in points,
 a concrete fix, and the exact evidence behind the score.
 
 ## Install (pip)
@@ -36,11 +36,11 @@ pip install ai-slop-scorer
 wass good.md --out report/   # entry points: wass wass-visual wass-copy wass-craft wass-site wass-hybrid wass-sample
 ```
 
-Stdlib only — installing adds no dependencies. `python3 wass.py` from a clone works identically.
+Stdlib only. Installing adds no dependencies. `python3 wass.py` from a clone works identically.
 
 ## Publishing (maintainers)
 
-Releases publish to PyPI via Trusted Publishing (OIDC — no tokens anywhere):
+Releases publish to PyPI via Trusted Publishing (OIDC, no tokens anywhere):
 
 1. One-time, on pypi.org (needs your login): account Settings → Publishing → Add a new
    **pending publisher**: owner `shridharyadav88`, repo `ai-slop-detector`,
@@ -48,7 +48,7 @@ Releases publish to PyPI via Trusted Publishing (OIDC — no tokens anywhere):
    on first publish (verified free).
 2. One-time, on GitHub: repo Settings → Environments → new environment `pypi`
    (protection rules optional but recommended).
-3. Release: `git tag v1.1.0 && git push origin v1.1.0` — the workflow builds and publishes.
+3. Release: `git tag vX.Y.Z && git push origin vX.Y.Z`. The workflow builds and publishes.
    Keep `version` in `pyproject.toml` and the tag in sync.
 
 ## CI gate
@@ -96,10 +96,10 @@ WASS = Σ ( weightᵢ × ratingᵢ / 5 )        → 0–100, higher = more slop
 **Bands:** 0–15 High quality · 16–30 Generally good · 31–50 Mixed quality ·
 51–70 High AI slop · 71–100 Severe AI slop.
 
-Six dimensions are pure code (regex, counts, ratios — byte-identical every run).
+Six dimensions are pure code (regex, counts, ratios, byte-identical every run).
 Four need reading comprehension (is this claim plausible? does this link support
 that sentence?), so the hybrid version asks **one** AI call to *extract checkable
-facts with exact page quotes* — and then **code** turns those facts into 0–5
+facts with exact page quotes*, and then **code** turns those facts into 0–5
 ratings with fixed, published rules. The AI never scores anything directly, and
 any quote it invents that isn't in the page is dropped automatically.
 
@@ -112,8 +112,8 @@ against 50 checkable UI patterns (tiers: Clean 0–9 / Mild 10–27 / Heavy 28+)
 python3 wass_visual.py https://example.com/some-article --out report/
 ```
 
-Same deal as the content scorer: stdlib only, $0, no rendering, no screenshots —
-pure static HTML+CSS analysis with a mini cascade engine. Pattern weights are borrowed
+Same deal as the content scorer: stdlib only, $0, no rendering, no screenshots.
+Pure static HTML+CSS analysis with a mini cascade engine. Pattern weights are borrowed
 verbatim from the calibrated [`slop-detect`](https://github.com/ravidsrk/slop-detect) table (MIT), plus 6 added checks of our own
 (marked `[OURS]`); review-status items report at 0 points. Included fixtures:
 `good-visual.html` scores **0 — Clean**, `slop-visual.html` scores **100 — Heavy**.
@@ -136,7 +136,7 @@ Fixtures: `copy-good.md` scores **0 — Clean**, `copy-slop.md` scores **34 — 
 
 ## Craft axis: CRFT
 
-`wass_craft.py` scores the page's **craft** — accessibility and functional basics —
+`wass_craft.py` scores the page's **craft**: accessibility and functional basics,
 as trigger-count tiers (0 Clean / 1–2 Needs work / 3+ Failing):
 
 ```bash
@@ -165,14 +165,14 @@ to mash them together. Still $0 and deterministic; reruns are byte-identical.
 ## Cost & reliability
 
 - `wass.py`: **$0 always.** Standard library only, no network except fetching the page you point it at.
-- `wass_hybrid.py`: one AI call per fresh page (~$0.004 with the default Haiku seat —
+- `wass_hybrid.py`: one AI call per fresh page (~$0.004 with the default Haiku seat,
   verified at parity with a 20x-pricier seat on a labeled set, see
   [VALIDATION.md](https://github.com/shridharyadav88/ai-slop-detector/blob/main/VALIDATION.md)). Verdicts are cached
   by content hash, so re-runs are **free and identical**.
 - If the AI seat fails, a fallback seat on a different provider tries next; if both
-  fail you get labeled code-only scores — never a silent zero, never a crash.
+  fail you get labeled code-only scores. Never a silent zero, never a crash.
 - Inputs under 30 words are declined as `not_scored` instead of judged.
-- AI judgments vary slightly run to run (all LLM judges do — it's inherent to how
+- AI judgments vary slightly run to run (all LLM judges do; it's inherent to how
   they're served, not a bug in this tool). The cache makes reruns exact; reports
   always state which seat judged and whether the result was fresh or cached.
 
@@ -184,8 +184,8 @@ to mash them together. Still $0 and deterministic; reruns are byte-identical.
 - **Knowledge cutoff, no live verification.** Factual checks are plausibility
   judgments from the model's training, not web fact-checks.
 - **Originality is intra-page.** Without a web corpus it can't tell you the text
-  was copied from elsewhere — only that it repeats itself.
-- **Built for experience-driven content** (blogs, reviews, marketing, portfolios —
+  was copied from elsewhere, only that it repeats itself.
+- **Built for experience-driven content** (blogs, reviews, marketing, portfolios,
   the natural habitat of slop). Reference works like encyclopedias read as Mixed
   by construction: they contain no first-hand markers by design.
 
