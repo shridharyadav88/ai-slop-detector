@@ -78,6 +78,21 @@ verbatim from the calibrated `slop-detect` table (MIT), plus 6 added checks of o
 `good-visual.html` scores **0 — Clean**, `slop-visual.html` scores **100 — Heavy**.
 Your own site scores both: WASS for words, VASS for pixels.
 
+## Copy-tells axis: CASS
+
+`wass_copy.py` scores the page's **prose** 0–100 against 27 LLM-writing tells
+(tiers: Clean 0–7 / Mild 8–19 / Heavy 20+):
+
+```bash
+python3 wass_copy.py https://example.com/some-article --out report/
+```
+
+Same stdlib-only, $0 guarantees. Pattern weights are verbatim from the calibrated
+`slop-detect` copy-axis table (MIT), plus 3 of our own (numbers-as-words,
+noun-stack headlines, Lucide-default icons). Prose-length gates apply as specified:
+under 150 words statistical checks report unknown, 150–299 score at half weight.
+Fixtures: `copy-good.md` scores **0 — Clean**, `copy-slop.md` scores **34 — Heavy**.
+
 ## Cost & reliability
 
 - `wass.py`: **$0 always.** Standard library only, no network except fetching the page you point it at.
@@ -114,6 +129,8 @@ Your own site scores both: WASS for words, VASS for pixels.
 
 - `wass.py` — deterministic scorer (10 dims, stdlib only).
 - `wass_visual.py` — visual scorer (50 UI patterns, stdlib only).
+- `wass_copy.py` — copy-tells scorer (27 prose patterns, stdlib only).
+- `copy-good.md`, `copy-slop.md` — copy fixtures (0 vs 34).
 - `good-visual.html`, `slop-visual.html` — visual fixtures (0 vs 100).
 - `wass_hybrid.py` — hybrid scorer (code + one AI extraction seat + fallback ladder).
 - `wass_sample.py` — multi-page sampling with code pre-filter and rollup.
