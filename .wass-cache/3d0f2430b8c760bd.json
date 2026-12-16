@@ -1,0 +1,33 @@
+{
+  "accuracy": {
+    "r": 2,
+    "why": "Headline metrics are all hedged with tildes and have no baseline or method: \"+~30% relevance\", \"\u2212~90% provider failures\", \"\u2212~25% spend\". The page says they were \"measured in production, receipts below \u2193\", but the text below has no receipts, only restatements of the same numbers. The career timeline is plausible and consistent: 15+ years, 2010\u20132026 across named employers, and the degree and certification dates agree. Two items need live checking. One is \"Turing \u2014 Aug 2026\u2013Present\", which is the current period (today is 2026-12-03), so it fits, though the 'now ex-VetoAI' badge is a little odd. \u2026",
+    "conf": "med"
+  },
+  "expertise": {
+    "r": 1,
+    "why": "The page shows real first-hand detail. Each system follows a Problem \u2192 Decision \u2192 Tradeoff \u2192 Outcome pattern with concrete choices: \"hybrid Pinecone dense + ES BM25 with neural rerank\", \"role-locked so the agent never negotiates against our own side\", and \"ratio-based routing with automatic fallback across OpenAI / Anthropic / Google / OSS\". It also names costs: \"one extra retrieval pass per query\", \"more integrations to maintain\", and \"role-lock + human review slow edge cases\". It covers eval practice too: \"median-of-N self-consistency + baseline diffing\", \"GEPA prompt-optimization loop\", \u2026",
+    "conf": "med"
+  },
+  "research": {
+    "r": 2,
+    "why": "This is a personal portfolio page, so it doesn't need citations. What it links to is real-looking and relevant: three GitHub repos (task-router, perf-gate, advanced-rag-gepa-optimization), LinkedIn, and a resume PDF. These support the open-source claims but can't back the production metrics, because the VetoAI work is proprietary and has no public evidence, case study or eval report. The \"Try it live\" terminal demo is a good touch, but the text doesn't say what it shows. Live checks needed: whether the repos exist and contain what's claimed, and whether the star counts and READMEs match.",
+    "conf": "med"
+  },
+  "authorship": {
+    "r": 1,
+    "why": "The page is clearly written by and about the named person, Shridhar Yadav. It gives a role history with employers and date ranges, education (UTD MS ITM 2016, BE IT Pune 2010), a certification, and LinkedIn and GitHub links. There is no separate byline or publication date, but a portfolio doesn't need one. The ambiguity is that the claimed roles (Eng Manager at VetoAI, Forward Deployed AI Engineer at Turing) and the 'AWS ML Specialty 2023' cert can't be verified from the page alone. Live LinkedIn and AWS credential verification would settle that.",
+    "conf": "med"
+  },
+  "_seat": {
+    "transport": "claude",
+    "input_tokens": 2,
+    "cache_creation_tokens": 22062,
+    "cache_read_tokens": 8000,
+    "output_tokens": 1182,
+    "num_turns": 1,
+    "cost_usd": 0.10087199999999999
+  },
+  "_model": "claude:sonnet",
+  "_cached": false
+}

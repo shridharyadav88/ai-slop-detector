@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """CASS v1 — deterministic copy-slop scorer. Pure prose analysis, stdlib only, zero tokens.
 
-Usage: python3 wass_copy.py INPUT [--out DIR]
+Usage: python3 grade_words.py INPUT [--out DIR]
   INPUT: local .md/.html/.txt file or http(s) URL. Writes <slug>-copy.json + <slug>-copy.md.
 
 Score = sum of triggered pattern weights, capped 0-100. Tiers: Clean 0-7 / Mild 8-19 / Heavy 20+.
@@ -451,9 +451,15 @@ def tier_of(score):
     return TIERS[-1][1]
 
 def load_input(inp):
-    if re.match(r"https?://", inp):
+    # Same sink-side rule as grade_content/grade_design: http(s) to urlopen,
+    # anything else with a scheme is refused, scheme-less paths are files.
+    from urllib.parse import urlsplit
+    scheme = urlsplit(inp).scheme.lower()
+    if scheme and scheme not in ("http", "https"):
+        raise ValueError(f"refusing non-http(s) URL scheme: {scheme}")
+    if scheme in ("http", "https"):
         req = urllib.request.Request(inp, headers={"User-Agent": "CASS/1 (static audit)"})
-        with urllib.request.urlopen(req, timeout=15) as r:
+        with urllib.request.urlopen(req, timeout=15) as r:  # nosec B310
             return r.read(500000).decode("utf-8", "replace")
     with open(inp, encoding="utf-8", errors="replace") as f: return f.read()
 
@@ -511,6 +517,8 @@ def main():
     try: res = score_page(a.input)
     except FileNotFoundError:
         res = {"input": a.input, "status": "not_scored", "reason": "file not found", "cass": None}
+    except IsADirectoryError:
+        res = {"input": a.input, "status": "not_scored", "reason": "is a directory, not a file", "cass": None}
     except Exception as e:
         res = {"input": a.input, "status": "not_scored", "reason": f"{type(e).__name__}: {e}", "cass": None}
     os.makedirs(a.out, exist_ok=True)

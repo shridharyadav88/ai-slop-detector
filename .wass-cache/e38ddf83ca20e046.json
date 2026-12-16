@@ -1,0 +1,33 @@
+{
+  "accuracy": {
+    "r": 3,
+    "why": "Headline results are all hedged estimates: \"+~30% relevance \u00b7 \u2212~90% failures \u00b7 \u2212~25% spend \u2014 production estimates\". They come with no baseline, no eval set and no measurement method on the page, even though it promises \"how each was measured \u2193\". Several details look inconsistent or odd. (1) The roles are \"Forward Deployed AI Engineer, Turing \u2014 Aug 2026\u2013Present\" and \"VetoAI \u2014 Mar 2025\u2013Jul 2026\". These dates are plausible against today's date of 2026-12-03, but the bio line says \"15+ yrs in IT\" while the listed experience starts in 2010 (about 16 years), which is consistent. (2) The \"Principal\" \u2026",
+    "conf": "med"
+  },
+  "expertise": {
+    "r": 2,
+    "why": "This is stronger than typical slop. Each system is laid out as Problem, Decision, Tradeoff, Outcome with real specifics: \"hybrid Pinecone dense + ES BM25 with neural rerank, plus sentence-level citations\"; \"role-locked so the agent never negotiates against our own side\"; \"one extra retrieval pass per query\"; \"more integrations to maintain, and hard queries cost more than cached repeats\". It also names concrete techniques: median-of-N self-consistency, baseline diffing, GEPA prompt optimization, and an A2A SDK with SSE. That reads as first-hand design experience. Against that, the outcomes are \u2026",
+    "conf": "med"
+  },
+  "research": {
+    "r": 3,
+    "why": "As a resume page it needs few citations, but the support is thin. The only external links are three GitHub repos (task-router, perf-gate, advanced-rag-gepa-optimization), a LinkedIn profile and a resume PDF. The repos are plausible demos of the routing, profiling and GEPA claims, but they can't back the production claims about legal RAG, the \u221290% provider failures or the \u221225% spend. Those systems are proprietary VetoAI work with no public artifact, case study or independent verification. The page promises \"how each was measured \u2193\" and \"Try it live\", but the text shows only a terminal-style \u2026",
+    "conf": "med"
+  },
+  "authorship": {
+    "r": 1,
+    "why": "The page is plainly written by the named person. The title is \"Shridhar Yadav \u2014 Principal AI Engineer\", with a first-person voice, a matching email, GitHub and LinkedIn handles, location (Pune), and a dated career history with employers, degrees (UT Dallas MS 2016, BE IT 2010) and a certification. This is a self-authored personal page, so credibility rests on the claimed identity. There is no meta author tag and no page date, and the name match with the URLs is only an identity hint. The claims need live verification on LinkedIn and with the employers. Some job-history items are vague, for \u2026",
+    "conf": "med"
+  },
+  "_seat": {
+    "transport": "claude",
+    "input_tokens": 2,
+    "cache_creation_tokens": 19871,
+    "cache_read_tokens": 10188,
+    "output_tokens": 1550,
+    "num_turns": 1,
+    "cost_usd": 0.0960068
+  },
+  "_model": "claude:sonnet",
+  "_cached": false
+}

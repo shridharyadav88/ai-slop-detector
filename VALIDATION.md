@@ -27,10 +27,16 @@ Hybrid AI seats vary run to run (same band, e.g. 11.8/13.8/17.2 observed) — ca
 |---|---|---|---|---|
 | own profile site | 15.8 Generally good | 18 Mild | 0 Clean | 0 Clean |
 | paulgraham.com greatwork essay | 35.6 Mixed | 0 | 16 Mild | 15 (no viewport meta — true positive) |
-| example.com | 33.2 Mixed | 0 | thin | 0 |
+| example.com | not_scored (25 words, min 30) | 0 | thin | 0 |
 | tailwindcss.com | 32.8 Mixed | 0 Clean | 0 Clean | 0 Clean |
 
 Two engine bugs caught by dogfood and fixed: empty text on tag-soup pages, var()-blind CSS.
+WASS input pipeline (scoring untouched): MHTML unwrapped to the page-URL part,
+quoted-printable decoded, reader-visible text only — script/style, header/nav/
+footer/aside/form, common chrome classes (separator-boundary matched, so hashed
+atomic classes don't false-positive), hidden/display:none/aria-hidden subtrees
+stripped; skipped words counted in stats. Saved LinkedIn profile: 616,867 raw
+words -> 829 scored + 484 chrome-skipped, 51.2 High -> 29.6 Generally good.
 PG essay Mixed confirmed by a fresh hybrid seat (40.2, same band — seat agrees expertise 4,
 research 4): scope finding, rubric untouched. Tailwind VASS 0 is honest (system stack resolved,
 no template tells).
@@ -42,9 +48,22 @@ Every quoted grievance fixed and re-verified (two crash bugs, thin-page gate, er
 retention, effective-weight fix lists, sampler flags column, batch failure isolation).
 Shipped on green W gates per owner call.
 
-## Scope limits (read before citing)
+## Security (all clean, 2026-12-16)
 
-- Scores pages, not sites (use `wass_site.py` for multi-page rollups — no single site score).
+- Safety DB: no vulnerabilities found for ai-slop-scorer 1.1.3; Safety CLI
+  `check` over the installed env: 13 findings, all in `filelock` (the
+  scanners' own dependency), zero in this package. pip-audit (OSV) agrees.
+- Bandit 1.9.4 over all modules: 0 issues, 0 warnings. 8 initial findings
+  triaged honestly: 3x B310 closed by adding sink-side http(s) scheme
+  allowlists in the three loaders; 5x subprocess findings (B404/B603/B607)
+  marked `# nosec` with justification (argv lists, shell=False, page text
+  passed as data). No behavior changed except refusing non-http(s) schemes.
+- Gitleaks 8.30.1: no leaks in tree or across all 18 commits.
+- Standing reason: zero third-party dependencies, so no transitive
+  vulnerabilities are possible by construction.
+
+## Scope limits (read before citing)
+- Scores pages, not sites (use `grade site` for multi-page rollups — no single site score).
 - Knowledge cutoff, no live verification (accuracy dim is plausibility, not fact-check).
 - Originality is intra-page (no web corpus for copy detection).
 - Visual/craft checks are static (no rendering; geometry-gated rules use documented proxies;

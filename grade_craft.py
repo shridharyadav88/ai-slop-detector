@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """CRFT v1 — deterministic craft/a11y scorer. Static HTML+CSS analysis, stdlib only, zero tokens.
 
-Usage: python3 wass_craft.py INPUT [--out DIR]
+Usage: python3 grade_craft.py INPUT [--out DIR]
   INPUT: local .html file or http(s) URL. Writes <slug>-craft.json + <slug>-craft.md.
 
 Reports triggered checks with upstream weights (slop-detect craft.ts v2026.11, MIT).
@@ -11,7 +11,7 @@ score — static analysis cannot measure layout or probe behavior. reduced_motio
 """
 import argparse, json, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import wass_visual as WV
+import grade_design as WV
 
 VERSION = "crft-1"
 
@@ -289,6 +289,8 @@ def main():
     try: res = score_page(a.input)
     except FileNotFoundError:
         res = {"input": a.input, "status": "not_scored", "reason": "file not found", "craft": None}
+    except IsADirectoryError:
+        res = {"input": a.input, "status": "not_scored", "reason": "is a directory, not a file", "craft": None}
     except Exception as e:
         res = {"input": a.input, "status": "not_scored", "reason": f"{type(e).__name__}: {e}", "craft": None}
     os.makedirs(a.out, exist_ok=True)

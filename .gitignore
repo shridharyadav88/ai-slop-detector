@@ -1,5 +1,8 @@
 out*/
-.wass-cache/
+.grade-cache/
 critic/
 __pycache__/
 *.pyc
+*.egg-info/
+venv/
+dist/

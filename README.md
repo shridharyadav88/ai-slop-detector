@@ -1,6 +1,6 @@
 # WASS — Website AI Slop Scorer
 
-Built by Shridhar Ashok Yadav · v1.1.3 · December 4, 2026 ·
+Built by Shridhar Ashok Yadav · v1.1.4 · December 16, 2026 ·
 [GitHub](https://github.com/shridharyadav88) · [ai-slop-scorer on PyPI](https://pypi.org/project/ai-slop-scorer/) · method and numbers in
 [VALIDATION.md](https://github.com/shridharyadav88/ai-slop-detector/blob/main/VALIDATION.md)
 
@@ -19,10 +19,10 @@ in the system only extracts quotes for a human to audit, and even that is option
 
 ```bash
 # Zero-setup version: pure Python, no keys, no tokens, no network (except fetching the page itself)
-python3 wass.py https://example.com/some-article --out report/
+grade content https://example.com/some-article --out report/
 
 # Full version: adds one AI reading for the 4 dimensions that need understanding
-python3 wass_hybrid.py https://example.com/some-article --out report/
+grade ai https://example.com/some-article --out report/
 ```
 
 Each run writes a JSON file (for tooling) and a Markdown report (for humans) with a
@@ -33,10 +33,12 @@ a concrete fix, and the exact evidence behind the score.
 
 ```bash
 pip install ai-slop-scorer
-wass good.md --out report/   # entry points: wass wass-visual wass-copy wass-craft wass-site wass-hybrid wass-sample
+grade good.md --out report/   # one command; subcommands: content design words craft all site scan ai
 ```
 
-Stdlib only. Installing adds no dependencies. `python3 wass.py` from a clone works identically.
+Stdlib only. Installing adds no dependencies. `python3 grade_content.py` from a clone works identically.
+No dependency attack surface by construction: zero third-party packages to go vulnerable
+([independently scanned clean](https://getsafety.com/packages/pypi/ai-slop-scorer#vulnerabilities-public)).
 
 ## Publishing (maintainers)
 
@@ -56,7 +58,7 @@ Releases publish to PyPI via Trusted Publishing (OIDC, no tokens anywhere):
 Every scorer takes `--max-slop N` (slop direction: higher = worse). Breach exits 2, pass exits 0:
 
 ```bash
-wass https://example.com/post --out report/ --max-slop 50 && echo SHIP IT
+grade_content https://example.com/post --out report/ --max-slop 50 && echo SHIP IT
 ```
 
 ## Try it in 30 seconds
@@ -64,13 +66,37 @@ wass https://example.com/post --out report/ --max-slop 50 && echo SHIP IT
 ```bash
 git clone https://github.com/shridharyadav88/ai-slop-detector.git
 cd ai-slop-detector
-python3 wass.py good.md --out demo/
+grade content good.md --out demo/
 cat demo/good-md.md
 ```
 
 Included fixtures show both ends of the scale: `good.md` (a concrete engineering
 postmortem) scores **13.2 — High quality**; `slop.md` (generic filler) scores
 **70.0 — High AI slop**. A 56-point gap, computed with zero tokens.
+
+## Which command
+
+One command, one page, everything:
+
+```bash
+pip install ai-slop-scorer
+grade https://your-page --out report/
+```
+
+Pick a component with the first word (`grade` alone runs everything):
+
+| You want | Run |
+|---|---|
+| Everything at once, one fix list | `grade page.html` (the default) |
+| Page content only | `grade content page.html` |
+| Design only | `grade design page.html` |
+| Wording only | `grade words page.md` |
+| Craft basics only | `grade craft page.html` |
+| Whole site rollup | `grade site page1 page2 ...` |
+| Sampled run with an AI second opinion | `grade scan ...` |
+| AI seat for judgment calls (spends tokens) | `grade ai page.html` |
+
+Each component takes its own `--help`, e.g. `grade design --help`.
 
 ## How scoring works
 
@@ -105,11 +131,11 @@ any quote it invents that isn't in the page is dropped automatically.
 
 ## Visual slop axis: VASS
 
-Content is only half the slop. `wass_visual.py` scores the page's **design** 0–100
+Content is only half the slop. `grade design` scores the page's **design** 0–100
 against 50 checkable UI patterns (tiers: Clean 0–9 / Mild 10–27 / Heavy 28+):
 
 ```bash
-python3 wass_visual.py https://example.com/some-article --out report/
+grade design https://example.com/some-article --out report/
 ```
 
 Same deal as the content scorer: stdlib only, $0, no rendering, no screenshots.
@@ -121,11 +147,11 @@ Your own site scores both: WASS for words, VASS for pixels.
 
 ## Copy-tells axis: CASS
 
-`wass_copy.py` scores the page's **prose** 0–100 against 27 LLM-writing tells
+`grade words` scores the page's **prose** 0–100 against 27 LLM-writing tells
 (tiers: Clean 0–7 / Mild 8–19 / Heavy 20+):
 
 ```bash
-python3 wass_copy.py https://example.com/some-article --out report/
+grade words https://example.com/some-article --out report/
 ```
 
 Same $0, zero-token rules. Pattern weights are verbatim from the calibrated
@@ -136,11 +162,11 @@ Fixtures: `copy-good.md` scores **0 — Clean**, `copy-slop.md` scores **34 — 
 
 ## Craft axis: CRFT
 
-`wass_craft.py` scores the page's **craft**: accessibility and functional basics,
+`grade craft` scores the page's **craft**: accessibility and functional basics,
 as trigger-count tiers (0 Clean / 1–2 Needs work / 3+ Failing):
 
 ```bash
-python3 wass_craft.py https://example.com/some-article --out report/
+grade craft https://example.com/some-article --out report/
 ```
 
 Check IDs and weights are verbatim from the calibrated [`slop-detect`](https://github.com/ravidsrk/slop-detect) craft table (MIT):
@@ -152,11 +178,11 @@ declined as `not_scored` (thin page).
 
 ## Site sampler: all four axes at once
 
-`wass_site.py` scores N pages on WASS + VASS + CASS + CRFT and rolls up per-axis
+`grade site` scores N pages on WASS + VASS + CASS + CRFT and rolls up per-axis
 mean/median/max, with a flags column (low-confidence, skipped stylesheets, failure reasons):
 
 ```bash
-python3 wass_site.py page1.html page2.md https://example.com/post --out report/
+grade site page1.html page2.md https://example.com/post --out report/
 ```
 
 No single-number site score. The axes measure different things, so the report refuses
@@ -164,8 +190,8 @@ to mash them together. Still $0 and deterministic; reruns are byte-identical.
 
 ## Cost & reliability
 
-- `wass.py`: **$0 always.** Standard library only, no network except fetching the page you point it at.
-- `wass_hybrid.py`: one AI call per fresh page (~$0.004 with the default Haiku seat,
+- `grade_content.py`: **$0 always.** Standard library only, no network except fetching the page you point it at.
+- `grade_ai.py`: one AI call per fresh page (~$0.004 with the default Haiku seat,
   verified at parity with a 20x-pricier seat on a labeled set, see
   [VALIDATION.md](https://github.com/shridharyadav88/ai-slop-detector/blob/main/VALIDATION.md)). Verdicts are cached
   by content hash, so re-runs are **free and identical**.
@@ -178,7 +204,7 @@ to mash them together. Still $0 and deterministic; reruns are byte-identical.
 
 ## Honest limits (read before citing a score)
 
-- **Scores pages, not sites.** For a whole site, use `wass_sample.py`: it scores
+- **Scores pages, not sites.** For a whole site, use `grade_scan.py`: it scores
   every page with the free code pass and calls the AI seat only for uncertain pages
   (near a band edge), then rolls up mean/median/max plus total spend.
 - **Knowledge cutoff, no live verification.** Factual checks are plausibility
@@ -188,23 +214,30 @@ to mash them together. Still $0 and deterministic; reruns are byte-identical.
 - **Built for experience-driven content** (blogs, reviews, marketing, portfolios,
   the natural habitat of slop). Reference works like encyclopedias read as Mixed
   by construction: they contain no first-hand markers by design.
+- **Some pages refuse to be fetched.** Login-walled or bot-guarded pages
+  (LinkedIn answers HTTP 999 to any non-browser fetch) cannot be downloaded
+  by the scorer: it handles no logins by design. Save the page as HTML in
+  your browser and score the file instead. The numbers are identical.
 
 ## Requirements
 
 - Python 3 (standard library only: no `pip install` anything).
-- For `wass_hybrid.py`: the `claude` CLI logged in. The fallback seat uses
+- For `grade_ai.py`: the `claude` CLI logged in. The fallback seat uses
   `cursor-agent`. Everything else degrades gracefully without them.
 
 ## Layout
 
-- `wass.py`: deterministic scorer (10 dims, stdlib only).
-- `wass_visual.py`: visual scorer (50 UI patterns, stdlib only).
-- `wass_copy.py`: copy-tells scorer (27 prose patterns, stdlib only).
+- `grade_content.py`: deterministic scorer (10 dims, stdlib only).
+- `grade_design.py`: visual scorer (50 UI patterns, stdlib only).
+- `grade_words.py`: copy-tells scorer (27 prose patterns, stdlib only).
 - `copy-good.md`, `copy-slop.md`: copy fixtures (0 vs 34).
-- `wass_craft.py`: craft/a11y scorer (11 checks, stdlib only).
+- `grade_craft.py`: craft/a11y scorer (11 checks, stdlib only).
 - `craft-good.html`, `craft-slop.html`: craft fixtures (0 vs 75).
-- `wass_site.py`: 4-axis site sampler (rollup, no single score).
+- `grade_site.py`: 4-axis site sampler (rollup, no single score).
 - `good-visual.html`, `slop-visual.html`: visual fixtures (0 vs 100).
-- `wass_hybrid.py`: hybrid scorer (code + one AI extraction seat + fallback ladder).
-- `wass_sample.py`: multi-page sampling with code pre-filter and rollup.
+- `grade_ai.py`: hybrid scorer (code + one AI extraction seat + fallback ladder).
+- `grade_scan.py`: multi-page sampling with code pre-filter and rollup.
+- `grade_all.py`: one input, all four axes, one report with a unified
+  Fix-first list (worst band first): the report an AI fixer works from.
+  Reached as `grade page.html` (the default).
 - `good.md`, `slop.md`, `fix-*.md/.html`: labeled fixtures that double as regression tests.

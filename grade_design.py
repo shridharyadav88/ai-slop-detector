@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """VASS v1 — deterministic visual/UI slop scorer. Static HTML+CSS analysis, stdlib only.
 
-Usage: python3 wass_visual.py INPUT [--out DIR]
+Usage: python3 grade_design.py INPUT [--out DIR]
   INPUT: local .html file or http(s) URL. Writes <slug>-visual.json + <slug>-visual.md.
 
 Score = sum of triggered pattern weights, capped 0-100. Tiers: Clean 0-9 / Mild 10-27 / Heavy 28+.
@@ -11,6 +11,7 @@ Ours are marked [OURS] with conservative documented weights.
 Copy-in-UI overlaps our generic_ai dim; geometry needing a real renderer is out of scope.
 """
 import argparse, colorsys, json, math, os, re, sys, urllib.request
+import urllib.parse
 from html.parser import HTMLParser
 
 VERSION = "vass-1"
@@ -270,8 +271,13 @@ def resolve_px(value, node, sheet, root_px=16.0):
 
 # ---------- input ----------
 def fetch(url, cap=200000):
+    # Sink-side scheme allowlist: only http(s) ever reaches urlopen, even if
+    # a caller passes something unexpected. (Callers already gate; this is
+    # the guarantee Bandit audits for.)
+    if urllib.parse.urlsplit(url).scheme.lower() not in ("http", "https"):
+        raise ValueError("fetch refuses non-http(s) URL")
     req = urllib.request.Request(url, headers={"User-Agent":"VASS/1 (static audit)"})
-    with urllib.request.urlopen(req, timeout=15) as r:
+    with urllib.request.urlopen(req, timeout=15) as r:  # nosec B310
         return r.read(cap+1)[:cap].decode("utf-8", "replace")
 
 def load_input(inp):
@@ -1019,6 +1025,8 @@ def main():
         res = score_page(a.input)
     except FileNotFoundError:
         res = {"input": a.input, "status": "not_scored", "reason": "file not found", "vass": None}
+    except IsADirectoryError:
+        res = {"input": a.input, "status": "not_scored", "reason": "is a directory, not a file", "vass": None}
     except Exception as e:
         res = {"input": a.input, "status": "not_scored", "reason": f"{type(e).__name__}: {e}", "vass": None}
     os.makedirs(a.out, exist_ok=True)

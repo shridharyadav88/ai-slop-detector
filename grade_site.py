@@ -1,40 +1,40 @@
 #!/usr/bin/env python3
 """WASS-SITE v1 — 4-axis site sampler. $0, deterministic, stdlib only, zero tokens.
 
-Usage: python3 wass_site.py PAGE... [--out DIR]  (or --list FILE with one input per line)
+Usage: python3 grade_site.py PAGE... [--out DIR]  (or --list FILE with one input per line)
 Scores each page on WASS (content) + VASS (visual) + CASS (copy) + CRFT (craft) and rolls up
 per-axis mean/median/max. Reports a site PROFILE (4 bands) — no invented single number.
 """
 import argparse, json, os, re, statistics, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import wass as WASS
-import wass_visual as VASS
-import wass_copy as CASS
-import wass_craft as CRFT
+import grade_content as WASS
+import grade_design as VASS
+import grade_words as CASS
+import grade_craft as CRFT
 
-VERSION = "wass-site-1"
+VERSION = "grade_content-site-1"
 
-def score_wass(inp):
+def score_content(inp):
     try:
         raw, is_html = WASS.load(inp)
         d = WASS.parse(raw, is_html, WASS.slugify(inp))
         d["host"] = WASS.host_of(inp)
         R, ev = WASS.score(d)
         total = round(sum(WASS.WEIGHTS[k]*v/5 for k, v in R.items()), 2)
-        return {"status": "scored", "wass": total, "band": WASS.band(total)}
+        return {"status": "scored", "grade_content": total, "band": WASS.band(total)}
     except FileNotFoundError:
         return {"status": "not_scored", "reason": "file not found"}
     except Exception as e:
         return {"status": "not_scored", "reason": f"{type(e).__name__}: {e}"}
 
 def one(inp):
-    w = score_wass(inp)
+    w = score_content(inp)
     v = VASS.score_page(inp)
     c = CASS.score_page(inp)
     k = CRFT.score_page(inp)
     return {"input": inp,
-        "wass": w.get("wass"), "wass_band": w.get("band"), "wass_status": w.get("status", "scored"),
-        "wass_reason": w.get("reason"),
+        "grade_content": w.get("grade_content"), "content_band": w.get("band"), "content_status": w.get("status", "scored"),
+        "content_reason": w.get("reason"),
         "vass": v.get("vass"), "vass_tier": v.get("tier"), "vass_status": v.get("status"),
         "vass_reason": v.get("reason"),
         "vass_skipped_sheets": (v.get("stats") or {}).get("stylesheets_skipped", 0),
@@ -48,7 +48,7 @@ def flags(p):
     f = []
     if p.get("cass_confidence") in ("low", "thin"): f.append(f"CASS:{p['cass_confidence']}-confidence(half-weight)")
     if p.get("vass_skipped_sheets"): f.append(f"VASS:{p['vass_skipped_sheets']} sheets skipped")
-    for ax in ("wass", "vass", "cass", "craft"):
+    for ax in ("grade_content", "vass", "cass", "craft"):
         if p.get(ax + "_status") != "scored" and p.get(ax + "_reason"):
             f.append(f"{ax.upper()}:{p[ax + '_reason'][:60]}")
     return "; ".join(f) or "-"
@@ -77,13 +77,13 @@ def main():
     for p in inputs:
         try: pages.append(one(p))
         except Exception as e:
-            pages.append({"input": p, "wass": None, "wass_band": None, "wass_status": "not_scored",
-                "wass_reason": f"sampler: {type(e).__name__}: {e}",
+            pages.append({"input": p, "grade_content": None, "content_band": None, "content_status": "not_scored",
+                "content_reason": f"sampler: {type(e).__name__}: {e}",
                 "vass": None, "vass_tier": None, "vass_status": "not_scored", "vass_reason": "sampler error",
                 "cass": None, "cass_tier": None, "cass_status": "not_scored", "cass_reason": "sampler error",
                 "craft": None, "craft_tier": None, "craft_status": "not_scored", "craft_reason": "sampler error"})
     site = {"tool": VERSION, "pages": pages,
-        "rollup": {"wass": roll([p["wass"] for p in pages]),
+        "rollup": {"grade_content": roll([p["grade_content"] for p in pages]),
                    "vass": roll([p["vass"] for p in pages]),
                    "cass": roll([p["cass"] for p in pages]),
                    "craft": roll([p["craft"] for p in pages])},
@@ -95,9 +95,9 @@ def main():
          "| page | WASS | VASS | CASS | CRFT | flags |",
          "|---|---|---|---|---|---|"]
     for p in pages:
-        L.append(f"| {p['input'][:40]} | {p['wass']} {p['wass_band'] or p['wass_status']} | {p['vass']} {p['vass_tier'] or p['vass_status']} | {p['cass']} {p['cass_tier'] or p['cass_status']} | {p['craft']} {p['craft_tier'] or p['craft_status']} | {flags(p)[:80]} |")
+        L.append(f"| {p['input'][:40]} | {p['grade_content']} {p['content_band'] or p['content_status']} | {p['vass']} {p['vass_tier'] or p['vass_status']} | {p['cass']} {p['cass_tier'] or p['cass_status']} | {p['craft']} {p['craft_tier'] or p['craft_status']} | {flags(p)[:80]} |")
     L += ["", "## Rollup (mean / median / max over scored pages)"]
-    for ax in ("wass", "vass", "cass", "craft"):
+    for ax in ("grade_content", "vass", "cass", "craft"):
         r = site["rollup"][ax]
         L.append(f"- {ax}: {r}")
     L += ["", "_No single-number site score: axes measure different things._"]

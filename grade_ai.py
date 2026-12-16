@@ -3,14 +3,15 @@
 understanding. Council fixes R1: full schema validation (incl. cache reads),
 <30-word guard -> not_scored, worst-first report with fix lines, versioned cache
 key, --no-cache skips writes, per-call token/cost logging, headings/meta to seat.
-Math stays in code. Usage: python3 wass_hybrid.py INPUT [--out DIR]"""
-import argparse, hashlib, json, os, re, subprocess, sys
+Math stays in code. Usage: grade ai INPUT [--out DIR]"""
+# Seats shell out to user-installed CLIs by design; all calls are argv lists with shell=False.
+import argparse, hashlib, json, os, re, subprocess, sys  # nosec B404
 
-import wass
+import grade_content
 
 AI_DIMS = ["accuracy", "expertise", "research", "authorship"]
-CODE_DIMS = [k for k in wass.WEIGHTS if k not in AI_DIMS]
-CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".wass-cache")
+CODE_DIMS = [k for k in grade_content.WEIGHTS if k not in AI_DIMS]
+CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".grade_content-cache")
 DEFAULT_MODEL = "haiku"
 TEXT_CAP, LINK_CAP = 8000, 60
 MIN_WORDS = 30
@@ -43,7 +44,9 @@ class SeatFail(Exception):
 
 def _run_claude(prompt, model):
     try:
-        p = subprocess.run(["claude", "-p", "--model", model, "--max-turns", "1",
+        # Security note (B603/B607): argv list, shell=False; page text travels
+        # as one argv element (data, never code); model is a fixed CLI flag value.
+        p = subprocess.run(["claude", "-p", "--model", model, "--max-turns", "1",  # nosec
                             "--output-format", "json", prompt],
                            capture_output=True, text=True, timeout=280)
     except OSError as e:
@@ -62,7 +65,9 @@ def _run_claude(prompt, model):
 
 def _run_cursor(prompt, model):
     try:
-        p = subprocess.run(["cursor-agent", "-p", "--force", "--model", model, prompt],
+        # Security note (B603/B607): argv list, shell=False; page text travels
+        # as one argv element (data, never code); model is a fixed CLI flag value.
+        p = subprocess.run(["cursor-agent", "-p", "--force", "--model", model, prompt],  # nosec
                            capture_output=True, text=True, timeout=280)
     except OSError as e:
         raise SeatFail("fallback launch failed (cursor-agent missing?): " + str(e)[:150])
@@ -343,7 +348,7 @@ def score_page(inp, model, use_cache, fallback_model="gemini-4-neon-medium", _pr
         if re.match(r"https?://", inp):
             url = inp
             try:
-                raw, is_html = wass.load(inp)
+                raw, is_html = grade_content.load(inp)
             except Exception as e:
                 raise WassInputError("fetch failed for %s (%s)" % (inp, str(e)[:120]))
         else:
@@ -351,16 +356,16 @@ def score_page(inp, model, use_cache, fallback_model="gemini-4-neon-medium", _pr
             if not os.path.isfile(inp):
                 raise WassInputError("not a readable file: " + inp)
             try:
-                raw, is_html = wass.load(inp)
+                raw, is_html = grade_content.load(inp)
             except OSError as e:
                 raise WassInputError("cannot read %s (%s)" % (inp, str(e)[:120]))
-        slug = wass.slugify(inp)
-        d = wass.parse(raw, is_html, slug)
-        d["host"] = wass.host_of(inp)
+        slug = grade_content.slugify(inp)
+        d = grade_content.parse(raw, is_html, slug)
+        d["host"] = grade_content.host_of(inp)
     else:
         d, url, slug = _pre
-    words = len(wass.toks(d["text"]))
-    R, ev = wass.score(d)
+    words = len(grade_content.toks(d["text"]))
+    R, ev = grade_content.score(d)
     meta = {"title": d["title"], "headings": d["heads"], "author": d["author"], "url": url}
     status, seat_info = "scored", {}
     if words < MIN_WORDS:
@@ -380,15 +385,15 @@ def score_page(inp, model, use_cache, fallback_model="gemini-4-neon-medium", _pr
             seat_info = {"model": model, "failed": str(e)[:200]}
             for k in AI_DIMS:
                 ev[k] = ["AI seat FAILED (%s), code fallback: " % str(e)[:120]] + ev[k]
-    wpts = {k: round(wass.WEIGHTS[k] * v / 5, 2) for k, v in R.items()}
+    wpts = {k: round(grade_content.WEIGHTS[k] * v / 5, 2) for k, v in R.items()}
     total = round(sum(wpts.values()), 2) if not status.startswith("not_scored") else None
     res = {"input": inp, "status": status,
-           "wass": total, "band": wass.band(total) if total is not None else "not scored",
+           "grade_content": total, "band": grade_content.band(total) if total is not None else "not scored",
            "mode": "hybrid-v2", "code_dims": CODE_DIMS, "ai_dims": AI_DIMS,
            "seat": seat_info, "prompt_sha": PROMPT_SHA,
            "ratings": R, "weighted_points": wpts, "evidence": ev,
            "stats": {"words": words, "links": len(d["links"])}}
-    order = sorted(wass.WEIGHTS, key=lambda k: -wpts[k])  # worst-first
+    order = sorted(grade_content.WEIGHTS, key=lambda k: -wpts[k])  # worst-first
     if total is None:
         L = ["# WASS hybrid report: %s" % inp,
              "\n**NOT SCORED — only %d words (min %d).**\n" % (words, MIN_WORDS),
@@ -399,7 +404,7 @@ def score_page(inp, model, use_cache, fallback_model="gemini-4-neon-medium", _pr
             seat_info.get("model", model), ", cached" if seat_info.get("cached") else ", fresh",
             " (fallback from %s)" % seat_info["fallback_from"] if seat_info.get("fallback_from") else "")
         L = ["# WASS hybrid report: %s" % inp,
-             "\n**Score %.1f/100 — %s** (seat: %s)\n" % (total, wass.band(total), seat_label)]
+             "\n**Score %.1f/100 — %s** (seat: %s)\n" % (total, grade_content.band(total), seat_label)]
         if not failed:
             L.append("Seat saw %d of %d chars, %d of %d links, %d headings (prompt sha %s).\n" % (
                 min(TEXT_CAP, len(d["text"])), len(d["text"]),
@@ -420,7 +425,7 @@ def score_page(inp, model, use_cache, fallback_model="gemini-4-neon-medium", _pr
             seat_col = ("code (fallback)" if (fallback and k in AI_DIMS)
                         else "AI" if k in AI_DIMS else "code")
             L.append("| %s | %d | %d | %.1f | %s |" % (
-                k, wass.WEIGHTS[k], R[k], wpts[k], seat_col))
+                k, grade_content.WEIGHTS[k], R[k], wpts[k], seat_col))
     L.append("\n## Evidence")
     for k in order:
         L.append("\n### %s (%d/5)" % (k, R[k]))
@@ -440,11 +445,11 @@ def main():
         res, L, slug = score_page(a.input, a.model, use_cache=not a.no_cache,
                                   fallback_model=a.fallback_model)
     except WassInputError as e:
-        sys.exit("wass: " + str(e))
+        sys.exit("grade_content: " + str(e))
     try:
         os.makedirs(a.out, exist_ok=True)
     except OSError as e:
-        sys.exit("wass: cannot write --out dir %s (%s)" % (a.out, str(e)[:120]))
+        sys.exit("grade_content: cannot write --out dir %s (%s)" % (a.out, str(e)[:120]))
     jp = os.path.join(a.out, slug + ".hybrid.json")
     mp = os.path.join(a.out, slug + ".hybrid.md")
     try:
@@ -453,8 +458,8 @@ def main():
         with open(mp, "w") as f:
             f.write("\n".join(L) + "\n")
     except OSError as e:
-        sys.exit("wass: cannot write report (%s)" % str(e)[:150])
-    print(json.dumps({"status": res["status"], "wass": res["wass"], "json": jp, "md": mp,
+        sys.exit("grade_content: cannot write report (%s)" % str(e)[:150])
+    print(json.dumps({"status": res["status"], "grade_content": res["grade_content"], "json": jp, "md": mp,
                       "seat": res["seat"]}))
 
 
