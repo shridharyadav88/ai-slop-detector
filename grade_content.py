@@ -430,15 +430,21 @@ def main():
     os.makedirs(a.out, exist_ok=True)
     jp, mp = os.path.join(a.out, slug + ".json"), os.path.join(a.out, slug + ".md")
     with open(jp, "w") as f: json.dump(res, f, indent=2)
-    L = [f"# WASS report: {a.input}", f"\n**Score {total}/100 — {band(total)}**\n",
-         "| # | Dimension | Wt | 0-5 | Pts |", "|---|---|---|---|---|"]
     order = list(WEIGHTS)
-    for i, k in enumerate(order, 1):
-        L.append(f"| {i} | {k} | {WEIGHTS[k]} | {R[k]} | {wpts[k]} |")
-    L.append("\n## Evidence")
-    for k in order:
-        L.append(f"\n### {k} ({R[k]}/5)")
-        L += [f"- {e}" for e in ev[k]]
+    shown = [(i, k) for i, k in enumerate(order, 1) if R[k] > 0]
+    L = [f"# Content score report: {a.input}",
+         f"\n**Score {total}/100 — {band(total)}** (axis: Content, machine key `wass`)\n"]
+    if shown:
+        L += ["| # | Dimension | Wt | 0-5 | Pts |", "|---|---|---|---|---|"]
+        for i, k in shown:
+            L.append(f"| {i} | {k} | {WEIGHTS[k]} | {R[k]} | {wpts[k]} |")
+        L.append(f"\n_{len(order) - len(shown)} of {len(order)} dimensions clean (0/5), omitted here; full ratings in the JSON._")
+        L.append("\n## Evidence (flagged dimensions only)")
+        for _, k in shown:
+            L.append(f"\n### {k} ({R[k]}/5)")
+            L += [f"- {e}" for e in ev[k]]
+    else:
+        L.append("\nAll 10 dimensions clean (0/5). No fixes needed.")
     L.append("\n## Fix first (worst first)")
     for k in sorted(order, key=lambda k: -wpts[k]):
         if wpts[k] > 0:
@@ -446,7 +452,7 @@ def main():
             L.append(f"- Do this: {FIX[k]}")
             if ev[k]:
                 L.append(f"- Signal: {ev[k][0]}")
-    L.append("\n_WASS = sum(Wi*Ri/5). Method: offline deterministic, no LLM calls._")
+    L.append("\n_Content score = sum(Wi*Ri/5). Method: offline deterministic, no LLM calls._")
     with open(mp, "w") as f: f.write("\n".join(L) + "\n")
     print(json.dumps({"grade_content": total, "band": band(total), "json": jp, "md": mp}))
     if a.max_slop is not None and total > a.max_slop: return 2

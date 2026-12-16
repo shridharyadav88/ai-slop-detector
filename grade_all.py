@@ -19,8 +19,8 @@ import grade_design as VASS
 import grade_words as CASS
 import grade_craft as CRFT
 
-VERSION = "grade_content-all-1"
-WORST = {"grade_content": 51, "vass": "Heavy", "cass": "Heavy", "crft": "Failing"}
+VERSION = "grade-all-1"
+DISP = {"WASS": "Content", "VASS": "Visual", "CASS": "Copy", "CRFT": "Craft"}
 
 
 def run_content(inp):
@@ -103,23 +103,24 @@ def main():
     jp, mp = os.path.join(a.out, slug + "-all.json"), os.path.join(a.out, slug + "-all.md")
     with open(jp, "w") as f:
         json.dump(res, f, indent=2)
-    L = [f"# WASS-ALL report: {a.input}", ""]
+    L = [f"# Grade report (all axes): {a.input}",
+         "_Axes: Content, Visual, Copy, Craft (machine keys `wass`/`vass`/`cass`/`crft` in JSON)._", ""]
     L.append("| Axis | Score | Band |")
     L.append("|---|---|---|")
     for r in axes:
         if r.get("status") == "scored":
             sc = r.get("score", r.get("vass", r.get("cass", r.get("craft"))))
             bd = r.get("band", r.get("tier"))
-            L.append(f"| {r['axis']} | {sc} | {bd} |")
+            L.append(f"| {DISP.get(r['axis'], r['axis'])} | {sc} | {bd} |")
         else:
-            L.append(f"| {r['axis']} | not scored | {r.get('reason', '')} |")
+            L.append(f"| {DISP.get(r['axis'], r['axis'])} | not scored | {r.get('reason', '')} |")
     L.append("")
     if unified:
         L.append("## Fix first, all axes (worst band first, then worst cost)")
         L.append("_Costs are per-axis points, not cross-axis commensurable: "
                  "fix the top band first, then the highest cost inside it._")
         for i, f in enumerate(unified, 1):
-            L.append(f"\n### {i}. [{f['axis']}] {f['dim']} ({f['cost']} pts)")
+            L.append(f"\n### {i}. [{DISP.get(f['axis'], f['axis'])}] {f['dim']} ({f['cost']} pts)")
             if f["action"]:
                 L.append(f"- Do this: {f['action']}")
             if f["signal"]:

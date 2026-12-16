@@ -303,7 +303,8 @@ def main():
         return
     rows = [(pid, wt, name) for pid, wt, name, _, _ in PATTERNS if res["ratings"].get(pid) == 1]
     rows.sort(key=lambda r: -r[1])
-    L = [f"# CRFT {res['craft']}pts — {res['tier']} ({a.input})", "",
+    L = [f"# Craft {res['craft']}pts — {res['tier']} ({a.input})",
+         "_(axis: Craft, machine key `craft`)_", "",
          f"*{res['method']}*", f"Scored triggers: {res['triggers']} | Nodes: {res['stats']['nodes']} | rules: {res['stats']['css_rules']}", "",
          "## Fix first (worst first)"]
     for pid, wt, name in rows:

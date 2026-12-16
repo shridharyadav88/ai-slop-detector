@@ -1040,7 +1040,8 @@ def main():
     rows = [(pid, wt, name) for pid, wt, name, _ in PATTERNS if res["ratings"].get(pid)]
     rows.sort(key=lambda r: -r[1])
     capped = res["ratings"].get("slop_fonts") == 1 and res["ratings"].get("centered_hero") == 1
-    L = [f"# VASS {res['vass']}/100 — {res['tier']} ({a.input})", "",
+    L = [f"# Visual {res['vass']}/100 — {res['tier']} ({a.input})",
+         "_(axis: Visual, machine key `vass`)_", "",
          f"*{res['method']}*" + (" Fonts+hero combined capped at 8 (upstream post-pass)." if capped else ""),
          f"Nodes: {res['stats']['nodes']} | CSS rules: {res['stats']['css_rules']} | sheets linked/skipped: {res['stats']['stylesheets_linked']}/{res['stats']['stylesheets_skipped']} | slop-font share: {res['stats']['font_share_slop']}", "",
          "## Fix first (worst first)"]

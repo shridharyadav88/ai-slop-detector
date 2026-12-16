@@ -13,6 +13,8 @@ statistical pattern fires). sentence_uniformity reports stats only (never trigge
 excess_vocab_log_odds not ported (needs corpus fixture) — listed, never scored.
 """
 import argparse, json, math, os, re, sys, urllib.request
+import functools
+from collections import Counter
 from html.parser import HTMLParser
 
 VERSION = "cass-1"
@@ -26,6 +28,15 @@ BUZZWORDS = ['delve','leverage','leveraging','seamless','seamlessly','robust','e
 'unprecedented','supercharge','turbocharge','next-level','best-in-class','world-class',
 'state-of-the-art','frictionless','effortless','effortlessly','comprehensive','ever-evolving',
 'fast-paced','dynamic','pivotal','underscore','underscores','testament','beacon','plethora','myriad']
+# Single-pass buzzword scan: one module-level alternation with lookarounds
+# (equivalent to per-word (?:^|[^A-Za-z-])w(?:[^A-Za-z-]|$), non-consuming),
+# longest-first; backtracking keeps counts identical to independent scans.
+_BUZZ_RX = re.compile(r"(?<![A-Za-z-])(" +
+    "|".join(sorted((re.escape(w) for w in BUZZWORDS), key=len, reverse=True)) +
+    r")(?![A-Za-z-])", re.I)
+_BUZZ_CANON = {w.lower(): w for w in BUZZWORDS}
+_BUZZ_ORDER = {w: i for i, w in enumerate(BUZZWORDS)}
+assert len(_BUZZ_CANON) == len(BUZZWORDS), "BUZZWORDS has case-colliding entries"
 GPT4_ERA = {'delve','tapestry','testament','beacon','realm','embark','plethora','myriad','foster',
 'fostering','underscore','underscores'}
 ANTITHESIS_RX = [r"\bit['\u2019]?s not just\b", r"\bnot just (?:a|an|about)\b", r"\bisn['\u2019]?t just\b",
@@ -145,11 +156,14 @@ def extract_text(raw):
             "links": p.links, "hrefs": [l["href"] for l in p.links], "raw_html": raw}
 
 def per1000(n, wc): return n/(wc/1000) if wc else 0.0
+@functools.lru_cache(maxsize=512)
+def _compiled(pattern, flags):
+    return re.compile(pattern, flags)
 def count_matches(s, rx):
-    rx = rx if isinstance(rx, re.Pattern) else re.compile(rx, re.I | re.S)
+    rx = rx if isinstance(rx, re.Pattern) else _compiled(rx, re.I | re.S)
     return len(rx.findall(s))
 def uniq_samples(s, rx, k=3):
-    rx = rx if isinstance(rx, re.Pattern) else re.compile(rx, re.I | re.S)
+    rx = rx if isinstance(rx, re.Pattern) else _compiled(rx, re.I | re.S)
     out = []
     for m in rx.finditer(s):
         frag = (m.group(0) or "").strip()[:90]
@@ -178,11 +192,9 @@ def analyze_invisibles(raw):
     return {"tag": tag, "math_alnum": math_alnum, "in_word": in_word}
 
 def c_buzzword_density(C):
-    hits, total = {}, 0
-    for w in BUZZWORDS:
-        n = len(re.findall(r"(?:^|[^A-Za-z-])" + re.escape(w) + r"(?:[^A-Za-z-]|$)", C["text"], re.I))
-        if n: hits[w] = n; total += n
-    top = sorted(hits, key=hits.get, reverse=True)[:6]
+    hits = Counter(_BUZZ_CANON[m.group(1).lower()] for m in _BUZZ_RX.finditer(C["text"]))
+    total = sum(hits.values())
+    top = sorted(hits, key=lambda w: (-hits[w], _BUZZ_ORDER[w]))[:6]
     dens = round(per1000(total, C["wc"]), 1)
     if len(hits) >= 4 or (total >= 3 and dens >= 6):
         return True, [f"{len(hits)} distinct, {total} hits, {dens}/1k: " + ", ".join(f"{w}x{hits[w]}" for w in top)]
@@ -199,7 +211,14 @@ def c_em_dash_overload(C):
 def c_antithesis_construction(C):
     total, samples = 0, []
     for rx in ANTITHESIS_RX:
-        m = uniq_samples(C["text"], rx, 2); total += len(re.compile(rx, re.I | re.S).findall(C["text"]))
+        crx = _compiled(rx, re.I | re.S)
+        found = [m.group(0) for m in crx.finditer(C["text"])]
+        total += len(found)
+        m = []
+        for f in found:
+            frag = (f or "").strip()[:90]
+            if frag and frag not in m: m.append(frag)
+            if len(m) >= 2: break
         samples += [s for s in m if s not in samples][:4]
     if total >= 2: return True, samples[:4]
     return False, []
@@ -207,8 +226,14 @@ def c_antithesis_construction(C):
 def c_bare_antithesis(C):
     total, samples = 0, []
     for rx in BARE_RX:
-        n = len(re.compile(rx, re.I | re.S).findall(C["text"]))
-        total += n; samples += uniq_samples(C["text"], rx, 2)
+        found = [m.group(0) for m in _compiled(rx, re.I | re.S).finditer(C["text"])]
+        total += len(found)
+        u = []
+        for f in found:
+            frag = (f or "").strip()[:90]
+            if frag and frag not in u: u.append(frag)
+            if len(u) >= 2: break
+        samples += u
     if total >= 2: return True, samples[:4] + ["(review, 0 pts)"]
     return False, []
 
@@ -531,7 +556,8 @@ def main():
         return
     rows = [(pid, wt, name) for pid, wt, name, _, _ in PATTERNS if res["ratings"].get(pid) == 1]
     rows.sort(key=lambda r: -r[1])
-    L = [f"# CASS {res['cass']}/100 — {res['tier']} ({a.input})", "",
+    L = [f"# Copy {res['cass']}/100 — {res['tier']} ({a.input})",
+         "_(axis: Copy, machine key `cass`)_", "",
          f"*{res['method']}*",
          f"Words: {res['stats']['words']} | paras: {res['stats']['paras']} | headings: {res['stats']['headings']} | confidence: {res['stats']['prose_confidence']}", "",
          "## Fix first (worst first)"]

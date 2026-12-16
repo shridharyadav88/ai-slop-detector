@@ -92,7 +92,7 @@ def main():
     jp = os.path.join(a.out, "site.json")
     with open(jp, "w") as f: json.dump(site, f, indent=2)
     L = ["# Site profile (4 axes, no single score)", "",
-         "| page | WASS | VASS | CASS | CRFT | flags |",
+         "| page | Content | Visual | Copy | Craft | flags |",
          "|---|---|---|---|---|---|"]
     for p in pages:
         L.append(f"| {p['input'][:40]} | {p['grade_content']} {p['content_band'] or p['content_status']} | {p['vass']} {p['vass_tier'] or p['vass_status']} | {p['cass']} {p['cass_tier'] or p['cass_status']} | {p['craft']} {p['craft_tier'] or p['craft_status']} | {flags(p)[:80]} |")

@@ -1,6 +1,6 @@
 # WASS — Website AI Slop Scorer
 
-Built by Shridhar Ashok Yadav · v1.1.4 · December 16, 2026 ·
+Built by Shridhar Ashok Yadav · v1.1.5 · December 16, 2026 ·
 [GitHub](https://github.com/shridharyadav88) · [ai-slop-scorer on PyPI](https://pypi.org/project/ai-slop-scorer/) · method and numbers in
 [VALIDATION.md](https://github.com/shridharyadav88/ai-slop-detector/blob/main/VALIDATION.md)
 

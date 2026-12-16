@@ -11,7 +11,7 @@ import grade_content
 
 AI_DIMS = ["accuracy", "expertise", "research", "authorship"]
 CODE_DIMS = [k for k in grade_content.WEIGHTS if k not in AI_DIMS]
-CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".grade_content-cache")
+CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".grade-cache")
 DEFAULT_MODEL = "haiku"
 TEXT_CAP, LINK_CAP = 8000, 60
 MIN_WORDS = 30
