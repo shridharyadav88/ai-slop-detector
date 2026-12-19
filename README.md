@@ -17,6 +17,8 @@ craft 0 vs 75. Dogfood on live sites caught real failures, including a visual en
 `var()`-driven CSS that five real pages exposed. No tokens spent scoring, ever; the one AI call
 in the system only extracts quotes for a human to audit, and even that is optional.
 
+![One page. Four verdicts: slop.md scores 70.0 (High AI slop) vs good.md 13.2 (High quality) — 56.8-point gap, same rubric.](images/ai-slop-scorecard.png)
+
 ```bash
 # Zero-setup version: pure Python, no keys, no tokens, no network (except fetching the page itself)
 grade content https://example.com/some-article --out report/
