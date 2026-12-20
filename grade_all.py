@@ -43,9 +43,9 @@ def run_content(inp):
     fixes = [{"dim": k, "cost": wpts[k], "action": WASS.FIX[k],
               "signal": ev[k][0] if ev[k] else ""}
              for k in sorted(WASS.WEIGHTS, key=lambda k: -wpts[k]) if wpts[k] > 0]
-    return {"axis": "WASS", "status": "scored", "score": total, "band": WASS.band(total),
+    return WASS._pub({"axis": "WASS", "status": "scored", "score": total, "band": WASS.band(total),
             "ratings": R, "weighted_points": wpts, "evidence": ev, "fix": fixes,
-            "words": nwords, "chrome_words_skipped": d.get("chrome_skipped", 0)}
+            "words": nwords, "chrome_words_skipped": d.get("chrome_skipped", 0)})
 
 
 def axis_fixes(mod, res):
@@ -71,6 +71,8 @@ def main():
     for mod, key, tkey in ((VASS, "VASS", "tier"), (CASS, "CASS", "tier"), (CRFT, "CRFT", "tier")):
         try:
             r = mod.score_page(a.input)
+            if r.get("status") == "scored":
+                r = mod._pub(r)
         except FileNotFoundError:
             r = {"axis": key, "status": "not_scored", "reason": "file not found"}
         except IsADirectoryError:
@@ -82,15 +84,17 @@ def main():
     for r, mod in zip(axes[1:], (VASS, CASS, CRFT)):
         if r.get("status") == "scored":
             r["fix"] = axis_fixes(mod, r)
-    order = {"WASS": 0, "VASS": 1, "CASS": 2, "CRFT": 3}
+    for r in axes:
+        r["axis"] = DISP.get(r["axis"], r["axis"])
+    order = {"Content": 0, "Visual": 1, "Copy": 2, "Craft": 3}
     scored = [r for r in axes if r.get("status") == "scored"]
     band_rank = {"Severe AI slop": 0, "High AI slop": 0, "Failing": 0, "Heavy": 0,
                  "Mixed quality": 1, "Mild": 1, "Needs work": 1,
                  "Generally good": 2, "Clean": 2, "High quality": 2}
-    band_of = {"WASS": (lambda r: r.get("band", "")),
-               "VASS": (lambda r: r.get("tier", "")),
-               "CASS": (lambda r: r.get("tier", "")),
-               "CRFT": (lambda r: r.get("tier", ""))}
+    band_of = {"Content": (lambda r: r.get("band", "")),
+               "Visual": (lambda r: r.get("tier", "")),
+               "Copy": (lambda r: r.get("tier", "")),
+               "Craft": (lambda r: r.get("tier", ""))}
     unified = []
     for r in sorted(scored, key=lambda r: (band_rank.get(band_of[r["axis"]](r), 3), order[r["axis"]])):
         for f in r.get("fix", []):

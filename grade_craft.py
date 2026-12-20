@@ -252,6 +252,21 @@ def tier_of(triggers):
     if triggers <= 2: return "Needs work"
     return "Failing"
 
+UNKNOWN = {pid for pid, _, _, _, sc in PATTERNS if not sc}
+
+
+def _pub(res):
+    # JSON shows issues only: clean (0) and unscorable (renderer-dependent,
+    # never scored) entries are omitted from ratings/evidence.
+    r = dict(res)
+    ratings = r.get("ratings", {})
+    r["ratings"] = {k: v for k, v in ratings.items()
+                    if v != 0 and k not in UNKNOWN}
+    ev = r.get("evidence", {})
+    r["evidence"] = {k: v for k, v in ev.items() if k in r["ratings"]}
+    return r
+
+
 def score_page(inp):
     raw, base, css_text, sk, fd = WV.load_input(inp)
     ctx = WV.build_ctx(raw, base, css_text)
@@ -295,7 +310,7 @@ def main():
         res = {"input": a.input, "status": "not_scored", "reason": f"{type(e).__name__}: {e}", "craft": None}
     os.makedirs(a.out, exist_ok=True)
     jp = os.path.join(a.out, slug(a.input) + "-craft.json")
-    with open(jp, "w") as f: json.dump(res, f, indent=2)
+    with open(jp, "w") as f: json.dump(_pub(res), f, indent=2)
     if res.get("status") != "scored":
         mp = os.path.join(a.out, slug(a.input) + "-craft.md")
         with open(mp, "w") as f: f.write(f"# CRFT: {a.input}\n\n**{res['status']}** — {res.get('reason','')}\n")
@@ -310,11 +325,11 @@ def main():
     for pid, wt, name in rows:
         if wt == 0: continue
         L.append(f"- **{name}** (+{wt}): {FIX.get(pid,'')} Evidence: " + "; ".join(res["evidence"].get(pid, [])))
-    L += ["", "## Watch list (0 pts / unknown, never scored)"]
+    L += ["", "## Watch list (0 pts, review-only)"]
     rev = [(pid, name) for pid, wt, name in rows if wt == 0]
     seen = {pid for pid, _ in rev}
     for pid, wt, name, _, _ in PATTERNS:
-        if pid not in seen and res["ratings"].get(pid) == 0 and res["evidence"].get(pid):
+        if pid not in seen and pid not in UNKNOWN and res["ratings"].get(pid) == 0 and res["evidence"].get(pid):
             rev.append((pid, name))
     L += [f"- {name}: " + "; ".join(res["evidence"].get(pid, [])) for pid, name in rev] or ["- none"]
     L += ["", "## Coverage notes",

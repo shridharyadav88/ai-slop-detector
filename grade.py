@@ -28,6 +28,7 @@ COMMANDS = {
     "site": ("grade_site", "whole-site rollup, no single score"),
     "scan": ("grade_scan", "sampled run, AI seat on uncertain pages only"),
     "ai": ("grade_ai", "AI seat for judgment calls (spends tokens)"),
+    "preflight": ("grade_preflight", "publish gates for a LinkedIn kit (exit 2 = blocked)"),
 }
 
 VERSION = "grade-1"

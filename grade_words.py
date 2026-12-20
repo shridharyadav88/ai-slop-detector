@@ -69,6 +69,13 @@ REPLY_WARN_RX = [r"(?:^|\n)\s*(?:certainly|sure|of course|absolutely)!\s+here(?:
     r"\bi hope this helps!\s*(?:let me know|feel free)", r"\blet me know if you(?:'d| would) like me to\b",
     r"\bregenerate response\b", r"\bcontinue generating\b",
     r"(?:^|\n)\s*(?:chatgpt|claude|copilot) said:", r"(?:^|\n)\s*you said:"]
+# Single-pass fusion for c_chatbot_reply_residue: one alternation pass
+# derives err/warn counts and samples together (was 11 count passes +
+# a rescan). Named groups are e0..e3 / w0..w6; the source patterns use
+# only non-capturing inner groups, so lastgroup identifies the family.
+_REPLY_COMBINED = re.compile("|".join(
+    [f"(?P<e{i}>{p})" for i, p in enumerate(REPLY_ERROR_RX)]
+    + [f"(?P<w{i}>{p})" for i, p in enumerate(REPLY_WARN_RX)]), re.I | re.S)
 AI_SOURCES = {'chatgpt.com','perplexity.ai','perplexity','claude.ai','gemini.google.com',
     'copilot.microsoft.com','you.com','phind.com','poe.com','openai','copilot.com','grok.com'}
 PLACEHOLDER_UNAMB_RX = [r"\[(?:Your|Insert|Add|Enter)\s[^\]\n]{1,40}\]",
@@ -301,10 +308,15 @@ def c_chatbot_markup_leak(C):
     return False, []
 
 def c_chatbot_reply_residue(C):
-    err = sum(count_matches(C["text"], rx) for rx in REPLY_ERROR_RX)
-    warn = sum(count_matches(C["text"], rx) for rx in REPLY_WARN_RX)
+    err = warn = 0; samples = []
+    for m in _REPLY_COMBINED.finditer(C["text"]):
+        if (m.lastgroup or "w")[0] == "e": err += 1
+        else: warn += 1
+        if len(samples) < 4:
+            frag = (m.group(0) or "").strip()[:90]
+            if frag and frag not in samples: samples.append(frag)
     if err + warn >= 1:
-        return True, uniq_samples(C["text"], "|".join(f"(?:{r})" for r in REPLY_ERROR_RX + REPLY_WARN_RX), 4) + ["(review, 0 pts)"]
+        return True, samples + ["(review, 0 pts)"]
     return False, []
 
 def c_ai_referral_utm_links(C):
@@ -488,6 +500,17 @@ def load_input(inp):
             return r.read(500000).decode("utf-8", "replace")
     with open(inp, encoding="utf-8", errors="replace") as f: return f.read()
 
+def _pub(res):
+    # JSON shows issues only: clean (0) and unscorable ("unknown") entries
+    # are omitted from ratings/evidence. Nothing else changes.
+    r = dict(res)
+    ratings = r.get("ratings", {})
+    r["ratings"] = {k: v for k, v in ratings.items() if v not in (0, "unknown")}
+    ev = r.get("evidence", {})
+    r["evidence"] = {k: v for k, v in ev.items() if k in r["ratings"]}
+    return r
+
+
 def score_page(inp):
     raw = load_input(inp)
     X = extract_text(raw)
@@ -548,7 +571,7 @@ def main():
         res = {"input": a.input, "status": "not_scored", "reason": f"{type(e).__name__}: {e}", "cass": None}
     os.makedirs(a.out, exist_ok=True)
     jp = os.path.join(a.out, slug(a.input) + "-copy.json")
-    with open(jp, "w") as f: json.dump(res, f, indent=2)
+    with open(jp, "w") as f: json.dump(_pub(res), f, indent=2)
     if res.get("status") != "scored":
         mp = os.path.join(a.out, slug(a.input) + "-copy.md")
         with open(mp, "w") as f: f.write(f"# CASS: {a.input}\n\n**{res['status']}** — {res.get('reason','')}\n")

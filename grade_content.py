@@ -384,6 +384,17 @@ FIX = {
 }
 
 
+def _pub(res):
+    # JSON shows issues only: clean (0) and unscorable ("unknown") entries
+    # are omitted from ratings/evidence. Nothing else changes.
+    r = dict(res)
+    ratings = r.get("ratings", {})
+    r["ratings"] = {k: v for k, v in ratings.items() if v not in (0, "unknown")}
+    ev = r.get("evidence", {})
+    r["evidence"] = {k: v for k, v in ev.items() if k in r["ratings"]}
+    return r
+
+
 def main():
     ap = argparse.ArgumentParser(description="WASS v1 deterministic single-page slop scorer")
     ap.add_argument("input", help="local file or http(s) URL")
@@ -429,7 +440,7 @@ def main():
            "method": "grade_content-v1 offline deterministic, no LLM, no web verification"}
     os.makedirs(a.out, exist_ok=True)
     jp, mp = os.path.join(a.out, slug + ".json"), os.path.join(a.out, slug + ".md")
-    with open(jp, "w") as f: json.dump(res, f, indent=2)
+    with open(jp, "w") as f: json.dump(_pub(res), f, indent=2)
     order = list(WEIGHTS)
     shown = [(i, k) for i, k in enumerate(order, 1) if R[k] > 0]
     L = [f"# Content score report: {a.input}",

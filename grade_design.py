@@ -14,6 +14,9 @@ import argparse, colorsys, json, math, os, re, sys, urllib.request
 import urllib.parse
 from html.parser import HTMLParser
 
+
+_re_sub = re.compile('/\\*.*?\\*/', re.S)
+
 VERSION = "vass-1"
 TIERS = [(9, "Clean"), (27, "Mild"), (100, "Heavy")]
 VOID = {"area","base","br","col","embed","hr","img","input","link","meta","param","source","track","wbr"}
@@ -73,7 +76,7 @@ def subtree_text(n):
     return " ".join(p for p in parts if p)
 
 # ---------- CSS ----------
-def strip_comments(css): return re.sub(r"/\*.*?\*/", " ", css, flags=re.S)
+def strip_comments(css): return _re_sub.sub(' ', css)
 
 def extract_at_blocks(css, name):
     out = {}; idx = 0
@@ -985,6 +988,17 @@ def tier_of(score):
         if score <= edge: return name
     return TIERS[-1][1]
 
+def _pub(res):
+    # JSON shows issues only: clean (0) and unscorable ("unknown") entries
+    # are omitted from ratings/evidence. Nothing else changes.
+    r = dict(res)
+    ratings = r.get("ratings", {})
+    r["ratings"] = {k: v for k, v in ratings.items() if v not in (0, "unknown")}
+    ev = r.get("evidence", {})
+    r["evidence"] = {k: v for k, v in ev.items() if k in r["ratings"]}
+    return r
+
+
 def score_page(inp):
     raw, base, css_text, sheets_skipped, sheets_found = load_input(inp)
     words = len(re.findall(r"[A-Za-z0-9']+", re.sub(r"<[^>]+>", " ", raw)))
@@ -1031,7 +1045,7 @@ def main():
         res = {"input": a.input, "status": "not_scored", "reason": f"{type(e).__name__}: {e}", "vass": None}
     os.makedirs(a.out, exist_ok=True)
     jp = os.path.join(a.out, slug(a.input) + "-visual.json")
-    with open(jp, "w") as f: json.dump(res, f, indent=2)
+    with open(jp, "w") as f: json.dump(_pub(res), f, indent=2)
     if res.get("status") != "scored":
         mp = os.path.join(a.out, slug(a.input) + "-visual.md")
         with open(mp, "w") as f: f.write(f"# VASS: {a.input}\n\n**{res['status']}** — {res.get('reason','')}\n")
